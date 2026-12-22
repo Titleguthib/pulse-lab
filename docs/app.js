@@ -2,7 +2,7 @@
 {
   "use strict";
   const $ = id => document.getElementById(id), body = document.body, video = $("cam");
-  const NEED = 20, MAX = 30, SETTLE = 1000, TYPICAL_ERR = 5;
+  const NEED = 20, MAX = 40, SETTLE = 1000, TYPICAL_ERR = 5;
   const calm = matchMedia("(prefers-reduced-motion:reduce)");
   const probe = document.createElement("canvas"); probe.width = 64; probe.height = 48;
   const pctx = probe.getContext("2d", { willReadFrequently: true });
@@ -26,7 +26,8 @@
     for (let i = 0; i < p.length; i += 4) { r += p[i]; g += p[i + 1]; b += p[i + 2]; rr += p[i] * p[i]; }
     r /= n; g /= n; b /= n;
     const uneven = Math.sqrt(Math.max(0, rr / n - r * r)) / (r || 1);
-    return { r, g, b, finger: r > 50 && r / (r + g + b) > .5 && uneven < .35, dark: r + g + b < 60 };
+    const red = r / (r + g + b || 1);
+    return { r, g, b, finger: r > 50 && red > .5 && uneven < .35, maybe: r > 25 && red > .4 && uneven < .5, dark: r + g + b < 60 };
   }
 
   function eachFrame(me, fn) {
@@ -91,12 +92,13 @@
   }
 
   function onFrame(me, t, f) {
-    const ok = f.finger || me.forced;
+    const ok = f.finger || (me.forced && f.maybe); // กดฝืนได้ แต่ภาพต้องออกแดงและเรียบพอ
     if (body.dataset.view === "place") {
       if (!ok) {
         me.since = 0;
         if (performance.now() - me.t0 > 8000) $("force").hidden = false;
         if (f.dark && !me.torch) say("placeMsg", "มืดไป หาที่สว่างกว่านี้");
+        else if (me.forced) say("placeMsg", "ยังไม่เห็นนิ้วบนกล้อง ลองเลื่อนนิ้ว");
         else say("placeMsg", me.slipped ? "นิ้วขยับออก วางใหม่อีกครั้ง" : "วางนิ้วปิดกล้องกับแฟลช");
         return;
       }
@@ -188,7 +190,7 @@
     const demo = me.demo, beat = PPG.oneBeat(data, res);
     stop();
     say("bpm", String(Math.round(res.bpm)));
-    say("clear", demo ? "ตัวอย่างจากสัญญาณจำลอง ไม่ใช่ชีพจรของคุณ" : res.level === "clear" ? "สัญญาณชัด" : "สัญญาณพอใช้ ลองวัดซ้ำเพื่อยืนยัน");
+    say("clear", demo ? "ตัวอย่างจากสัญญาณจำลอง ไม่ใช่ชีพจรของคุณ" : "สัญญาณชัด ลองวัดซ้ำอีกครั้ง ถ้าได้ใกล้กันจึงค่อยเชื่อ");
     say("again", demo ? "วัดของจริง" : "วัดอีกครั้งเพื่อเทียบ");
     document.querySelector("fieldset").hidden = demo;
     if (!demo) {

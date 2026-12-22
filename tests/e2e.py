@@ -20,7 +20,7 @@ def y4m(path, bpm, sec=40, lead=2.0, depth=2.0, lift=None):
         for i in range(int(sec * FPS)):
             s = i / FPS
             if bpm is None or s < lead or (lift and lift[0] <= s < lift[1]):
-                rgb = np.roll(room, i % 40, 1)
+                rgb = np.roll(room, (i % 40) if bpm is None else int(rng.integers(160)), 1)
             else:
                 p = (s * bpm / 60) % 1
                 y = depth * (np.exp(-(((p - .15) / .09) ** 2)) + .35 * np.exp(-(((p - .45) / .12) ** 2))) + 1.5 * np.sin(1.4 * s)
@@ -48,7 +48,7 @@ async def case(name, port, tmp, bpm, **kw):
             v = await b.js("document.body.dataset.view+' force='+!document.getElementById('force').hidden")
             await b.shot(SHOTS / f"{name}_place.png")
             await b.js("document.getElementById('force').click()")   # ฝืนวัดทั้งที่ไม่มีนิ้ว
-            end = await b.until("['done','fail'].includes(document.body.dataset.view)&&document.body.dataset.view", 45)
+            await asyncio.sleep(24); end = await b.js("document.body.dataset.view+' '+document.getElementById('placeMsg').textContent")
             return name, bpm, f"{v} -> forced -> {end}", b.log
         await b.until("document.body.dataset.view==='run'", 15)
         await asyncio.sleep(9)
@@ -61,10 +61,43 @@ async def case(name, port, tmp, bpm, **kw):
         return name, bpm, f"{end} live={live} result={got}", b.log
 
 
+REC = """(async()=>{const c=document.createElement('canvas');c.width=320;c.height=240;const x=c.getContext('2d');
+const st=c.captureStream(30),m=new MediaRecorder(st,{mimeType:'video/webm;codecs=vp8',videoBitsPerSecond:6e6}),ch=[];m.ondataavailable=e=>ch.push(e.data);m.start();
+const t0=performance.now();await new Promise(r=>{const f=()=>{const s=(performance.now()-t0)/1000,p=(s*BPM/60)%1,y=3*(Math.exp(-(((p-.15)/.09)**2))+.35*Math.exp(-(((p-.45)/.12)**2)));
+x.fillStyle=`rgb(${205-y} ${42-y/2} ${30-y/3})`;x.fillRect(0,0,320,240);s<17?requestAnimationFrame(f):r()};f()});
+await new Promise(r=>{m.onstop=r;m.stop()});const d=new DataTransfer();d.items.add(new File(ch,'a.webm',{type:'video/webm'}));
+const i=document.getElementById('file');i.files=d.files;i.dispatchEvent(new Event('change'));return ch.reduce((a,b)=>a+b.size,0)})()"""
+
+
+async def video(port, bpm):
+    async with Browser(port) as b:
+        await b.size(390, 844); await b.open("index.html")
+        size = await b.js(REC.replace("BPM", str(bpm)))
+        end = await b.until("['done','fail'].includes(document.body.dataset.view)&&document.body.dataset.view", 60)
+        return "videofile", bpm, f"{size} bytes -> {end} " + await b.js("document.getElementById('bpm').textContent"), b.log
+
+
+async def looks(port):
+    async with Browser(port) as b:   # ไม่มีกล้อง + ตัวอย่าง + มืด + จอคอม + จอเล็ก
+        await b.size(390, 844); await b.open("index.html"); await asyncio.sleep(1)
+        await b.shot(SHOTS / "home_light.png")
+        await b.size(390, 844, dark=True); await b.shot(SHOTS / "home_dark.png")
+        await b.size(1280, 800, 1, mobile=False); await b.shot(SHOTS / "home_desktop.png", full=True)
+        await b.js("document.getElementById('start').click()"); await asyncio.sleep(1)
+        nocam = await b.js("document.getElementById('failMsg').textContent")
+        await b.js("document.getElementById('demo').click()")
+        await b.until("document.body.dataset.view==='done'", 20)
+        demo = await b.js("bpm.textContent+' | '+document.getElementById('clear').textContent")
+        await asyncio.sleep(.4); await b.shot(SHOTS / "demo_desktop.png")
+        await b.size(340, 700, 2, dark=True); await asyncio.sleep(.4); await b.shot(SHOTS / "demo_small_dark.png")
+        over = await b.js("document.documentElement.scrollWidth+'/'+innerWidth")
+        return "looks", None, f"no camera: {nocam}; demo {demo}; width {over}", b.log
+
+
 async def main():
     with tempfile.TemporaryDirectory(dir=r"D:\Temp") as tmp:
         jobs = [case("slow", 8911, tmp, 52), case("rest", 8921, tmp, 78), case("fast", 8931, tmp, 124),
-                case("weak", 8941, tmp, 66, depth=.6), case("lift", 8951, tmp, 88, lift=(9, 11)), case("nofinger", 8961, tmp, None)]
+                case("weak", 8941, tmp, 66, depth=.6), case("lift", 8951, tmp, 88, lift=(9, 11)), case("nofinger", 8961, tmp, None), video(8971, 71), looks(8981)]
         for r in await asyncio.gather(*jobs, return_exceptions=True):
             print(r if isinstance(r, tuple) else repr(r))
 

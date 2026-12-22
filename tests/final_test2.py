@@ -1,4 +1,4 @@
-﻿"""สอบรอบ 2 ครั้งเดียว: คนรหัสคี่ของ BUT PPG + จำลองขั้นตอนใช้จริงของแอปบน Welltory (ชุดพัฒนา)"""
+"""สอบรอบ 2 ครั้งเดียว: คนรหัสคี่ของ BUT PPG + จำลองขั้นตอนใช้จริงของแอปบน Welltory (ชุดพัฒนา)"""
 import asyncio, hashlib, json, sys
 from pathlib import Path
 import numpy as np
@@ -9,7 +9,7 @@ OUT = ROOT/"tests/final2_result.json"
 ref = json.load(open(ROOT/"tests/ref_ecg.json")); q = F.rows("quality-hr-ann.csv")
 async def main():
     if OUT.exists(): return report(json.loads(OUT.read_text()))
-    js = (ROOT/"web/ppg.js").read_bytes()
+    js = (ROOT/"docs/ppg.js").read_bytes()
     assert hashlib.sha256(js).hexdigest().upper() == (ROOT/"tests/ppg_v2.lock").read_text().strip()
     ids = [i for i in ref if int(i[:3]) % 2 == 1 and ref[i]["ok"]]
     async with Browser(8901) as b:

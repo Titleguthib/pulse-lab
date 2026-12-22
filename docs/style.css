@@ -29,11 +29,12 @@ main{display:grid;gap:28px;justify-items:center;padding:24px 20px 36px;max-width
 [data-view=place] #cam{opacity:1}
 #how{display:none}
 [data-view=home] #how,[data-view=fail] #how{display:block}
-#finger{animation:tap 2.8s ease-in-out infinite}
-@keyframes tap{0%,100%{transform:translate(-10px,14px)}35%,75%{transform:none}}
+#finger{animation:tap 3.4s ease-in-out infinite}
+@keyframes tap{0%,12%,100%{transform:translate(-52px,70px)}42%,86%{transform:none}}
 #ring{position:absolute;inset:0;transform:rotate(-90deg)}
 #ring circle{fill:none;stroke:var(--line);stroke-width:1.6}
 #ring #arc{stroke:var(--btn);stroke-width:3;stroke-linecap:round;stroke-dasharray:0 100}
+body:not([data-view=run]) #ring{visibility:hidden}
 #live{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;color:#fff;padding-bottom:34%}
 #live b{font-size:clamp(56px,17vw,92px);line-height:1;font-weight:700;font-variant-numeric:tabular-nums}
 #live span{font-size:17px}
@@ -59,7 +60,7 @@ button:active{transform:scale(.98)}
 #beat text{fill:var(--ink);font:500 15px Anuphan,"Noto Sans Thai",Thonburi,sans-serif}
 #beat .area{fill:var(--band)}#beat .ln{fill:none;stroke:var(--btn);stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
 #beat .tick{stroke:var(--soft);stroke-width:1.5}#beat .dot{fill:var(--btn);stroke:var(--bg);stroke-width:3}
-figcaption{color:var(--soft);font-size:15px}
+figcaption{margin-top:6px;color:var(--soft);font-size:15px}
 fieldset{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
 legend{padding:0;margin:0 auto 8px;font-size:16px}
 fieldset label{position:relative}

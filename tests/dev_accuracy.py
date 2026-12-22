@@ -52,7 +52,7 @@ def welltory(sec):
 async def main():
     async with Browser(8901) as b:
         await b.open("blank.html"); await b.js("0")
-        await b.js((ROOT / "web/ppg.js").read_text("utf-8") + ";0")
+        await b.js((ROOT / "docs/ppg.js").read_text("utf-8") + ";0")
         for noise in (0, .3, .7, 1.2):
             S = [synth(x, noise=noise) for x in np.linspace(42, 190, 75)]
             R = await b.analyze([s[0] for s in S])

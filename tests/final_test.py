@@ -31,7 +31,7 @@ def rows(f):
 async def main():
     if OUT.exists():
         sys.exit("สอบไปแล้ว ดู final_result.json")
-    js = (ROOT / "web/ppg.js").read_bytes()
+    js = (ROOT / "docs/ppg.js").read_bytes()
     assert hashlib.sha256(js).hexdigest().upper() == (ROOT / "tests/ppg.lock").read_text().strip(), "ppg.js ไม่ตรงกับที่ล็อก"
     q, s = rows("quality-hr-ann.csv"), rows("subject-info.csv")
     ids = [i for i in q if s[i]["Ear/finger"] == "1"]

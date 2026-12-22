@@ -13,7 +13,8 @@ class Browser:
 
     async def __aenter__(self):
         app = web.Application()
-        app.router.add_static("/", ROOT / "web")
+        app.router.add_get("/blank.html", lambda q: web.Response(text="<!doctype html><title>t</title>", content_type="text/html"))
+        app.router.add_static("/", ROOT / "docs")
         self.runner = web.AppRunner(app, access_log=None)
         await self.runner.setup()
         await web.TCPSite(self.runner, "127.0.0.1", self.port).start()

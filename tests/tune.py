@@ -1,4 +1,4 @@
-﻿"""เลือกค่าตั้ง: BUT PPG คนรหัสคู่ + Welltory 20 วิ + สัญญาณจำลอง (ครึ่งคนรหัสคี่ไม่ถูกโหลด)"""
+"""เลือกค่าตั้ง: BUT PPG คนรหัสคู่ + Welltory 20 วิ + สัญญาณจำลอง (ครึ่งคนรหัสคี่ไม่ถูกโหลด)"""
 import asyncio, json, sys
 from pathlib import Path
 import numpy as np
@@ -15,7 +15,7 @@ def st(r,t,smin):
 async def one(port,cfgs):
     out=[]
     async with Browser(port) as b:
-        await b.open("blank.html"); await b.js((ROOT/"web/ppg.js").read_text("utf-8")+";0")
+        await b.open("blank.html"); await b.js((ROOT/"docs/ppg.js").read_text("utf-8")+";0")
         for c in cfgs:
             await b.js(f"Object.assign(PPG.CFG,{json.dumps(c)});0")
             r=await b.analyze(D); w=await b.analyze([x[1] for x in W]); s=await b.analyze([x[0] for x in S])
