@@ -27,7 +27,7 @@
     r /= n; g /= n; b /= n;
     const uneven = Math.sqrt(Math.max(0, rr / n - r * r)) / (r || 1);
     const red = r / (r + g + b || 1);
-    return { r, g, b, finger: r > 50 && red > .5 && uneven < .35, maybe: r > 25 && red > .4 && uneven < .5, dark: r + g + b < 60 };
+    return { r, g, b, finger: r > 50 && red > .5 && uneven < .35, maybe: r > 25 && red > .4 && uneven < .5, dark: r + g + b < 60, dim: r + g + b < 60 || (r <= 50 && red > .4) };
   }
 
   function eachFrame(me, fn) {
@@ -82,7 +82,8 @@
       if (track.getCapabilities?.().torch) { await track.applyConstraints({ advanced: [{ torch: true }] }); me.torch = true; }
     } catch { /* เครื่องนี้เปิดไฟผ่านเว็บไม่ได้ */ }
     if (run !== me) return;
-    if (!me.torch) say("placeTip", "เครื่องนี้เปิดแฟลชผ่านเว็บไม่ได้ ให้หันกล้องเข้าหาแสงสว่าง แล้ววางนิ้วปิดกล้อง");
+    me.tip = me.torch ? $("placeTip").textContent : "เครื่องนี้เปิดแฟลชผ่านเว็บไม่ได้ ให้หันกล้องเข้าหาแสงสว่าง แล้ววางนิ้วปิดกล้อง";
+    say("placeTip", me.tip);
     try {
       camIds = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput" && !/front|user|หน้า/i.test(d.label)).map(d => d.deviceId);
       camAt = camIds.indexOf(track.getSettings().deviceId);
@@ -97,13 +98,18 @@
       if (!ok) {
         me.since = 0;
         if (performance.now() - me.t0 > 8000) $("force").hidden = false;
-        if (f.dark && !me.torch) say("placeMsg", "มืดไป หาที่สว่างกว่านี้");
+        me.dim = f.dim ? me.dim || t : 0;
+        const far = me.torch && me.dim && t - me.dim > 1200; // ไฟติดแล้วแต่ภาพยังมืด = แฟลชอยู่ห่างกล้อง หรือนิ้วไม่ได้แตะแฟลช
+        say("placeTip", far ? `วางนิ้วแนวยาวให้แตะทั้งกล้องและแฟลช${$("swap").hidden ? "" : " หรือกดเปลี่ยนกล้อง"}` : me.tip);
+        if (far) say("placeMsg", "แสงแฟลชยังไปไม่ถึงกล้อง");
+        else if (f.dark && !me.torch) say("placeMsg", "มืดไป หาที่สว่างกว่านี้");
         else if (me.forced) say("placeMsg", "ยังไม่เห็นนิ้วบนกล้อง ลองเลื่อนนิ้ว");
         else say("placeMsg", me.slipped ? "นิ้วขยับออก วางใหม่อีกครั้ง" : "วางนิ้วปิดกล้องกับแฟลช");
         return;
       }
       me.since ||= t;
-      say("placeMsg", "ใช่เลย ค้างไว้");
+      me.dim = 0;
+      say("placeMsg", "ใช่เลย ค้างไว้"); say("placeTip", me.tip);
       if (t - me.since > 800) begin(me, t + SETTLE); // รอให้กล้องปรับแสงเสร็จก่อนเก็บ
       return;
     }
@@ -162,7 +168,7 @@
       short: "ได้ภาพนิ้วแตะกล้องสั้นไป ต้องต่อเนื่องอย่างน้อย 10 วินาที",
       unstable: "ชีพจรที่จับได้ระหว่างวัดไม่คงที่ วางมือบนโต๊ะ อยู่นิ่ง ๆ แล้วลองใหม่",
     };
-    fail("ครั้งนี้วัดไม่ได้", tips[res.reason] || "สัญญาณไม่ชัดพอ จึงไม่แสดงตัวเลข ลองวางมือบนโต๊ะ แตะเบาลง และอุ่นมือถ้ามือเย็น");
+    fail("ครั้งนี้วัดไม่ได้", tips[res.reason] || "สัญญาณไม่ชัดพอ จึงไม่แสดงตัวเลข ลองวางมือบนโต๊ะ แตะเบาลง และอุ่นมือถ้ามือเย็น ถ้าแฟลชอยู่ห่างกล้อง ให้วางนิ้วแนวยาวแตะทั้งสองจุด");
   }
 
   // ---------- คลื่นสด ----------

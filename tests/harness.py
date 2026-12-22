@@ -24,7 +24,7 @@ class Browser:
                                       "--autoplay-policy=no-user-gesture-required", *self.args, "about:blank"],
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.http = ClientSession()
-        for _ in range(100):
+        for _ in range(300):
             try:
                 tabs = await (await self.http.get(f"http://127.0.0.1:{self.port+1}/json")).json()
                 page = next(t for t in tabs if t["type"] == "page")

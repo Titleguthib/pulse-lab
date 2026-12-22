@@ -9,7 +9,7 @@ SHOTS = ROOT / "tests/shots"; SHOTS.mkdir(exist_ok=True)
 W, H, FPS = 160, 120, 30
 
 
-def y4m(path, bpm, sec=40, lead=2.0, depth=2.0, lift=None):
+def y4m(path, bpm, sec=40, lead=2.0, depth=2.0, lift=None, dim=None):
     """bpm=None = ถ่ายห้องเฉย ๆ ไม่มีนิ้ว; lift=(a,b) = ยกนิ้วช่วงนั้น"""
     rng = np.random.default_rng(7)
     gy, gx = np.mgrid[0:H, 0:W]
@@ -25,6 +25,7 @@ def y4m(path, bpm, sec=40, lead=2.0, depth=2.0, lift=None):
                 p = (s * bpm / 60) % 1
                 y = depth * (np.exp(-(((p - .15) / .09) ** 2)) + .35 * np.exp(-(((p - .45) / .12) ** 2))) + 1.5 * np.sin(1.4 * s)
                 rgb = np.stack([(205 - y) * glow, (42 - .4 * y) * glow, (30 - .2 * y) * glow], -1)
+            if dim and s < dim: rgb = rgb * .15   # แสงแฟลชไปไม่ถึงกล้อง
             rgb = np.clip(rgb + rng.normal(0, 3, (H, W, 3)), 0, 255)
             R, G, B = rgb[..., 0], rgb[..., 1], rgb[..., 2]
             Y = 16 + .257 * R + .504 * G + .098 * B
@@ -94,10 +95,40 @@ async def looks(port):
         return "looks", None, f"no camera: {nocam}; demo {demo}; width {over}", b.log
 
 
+# กล้องปลอมไม่มีแฟลช จึงแกล้งบอกเว็บว่ามี แล้วจดว่าเว็บสั่งเปิดไฟจริงไหม
+TORCH = """const P=MediaStreamTrack.prototype,g=P.getCapabilities,a=P.applyConstraints;window.lit=[];
+P.getCapabilities=function(){return {...g.call(this),torch:true}};P.applyConstraints=function(c){lit.push(JSON.stringify(c));return Promise.resolve()};0"""
+
+
+async def far_flash(port, tmp, torch, cams=1):
+    p = Path(tmp) / f"far{port}.y4m"
+    await asyncio.to_thread(y4m, p, 72, sec=45, lead=0, dim=9)
+    cam = ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", f"--use-file-for-fake-video-capture={p}"]
+    async with Browser(port, cam) as b:
+        await b.size(390, 844); await b.open("index.html")
+        if torch: await b.js(TORCH)
+        if cams > 1:   # แกล้งว่ามีกล้องหลังสองตัว และจดว่าปุ่มเปลี่ยนกล้องขอตัวไหน
+            await b.js("""const M=navigator.mediaDevices,e=M.enumerateDevices.bind(M),u=M.getUserMedia.bind(M);window.asked=[];
+M.enumerateDevices=async()=>{const d=(await e()).filter(x=>x.kind===`videoinput`)[0];return [d,{kind:`videoinput`,label:`back 2`,deviceId:`second`}]};
+M.getUserMedia=c=>{asked.push(c.video.deviceId?.exact||`default`);return u({video:true})};0""")
+        await b.js("document.getElementById('start').click()"); await asyncio.sleep(4)
+        said = await b.js("placeMsg.textContent+' / '+placeTip.textContent")
+        await b.shot(SHOTS / f"far_torch{int(torch)}_cams{cams}.png")
+        if cams > 1:
+            await b.js("document.getElementById('swap').click()"); await asyncio.sleep(.5)
+            said += " | swap asked " + await b.js("asked.join()")
+        end = await b.until("['done','fail'].includes(document.body.dataset.view)&&document.body.dataset.view", 60)
+        return "far_flash", 72, f"torch={torch} cams={cams} dim: {said} -> {end} " + await b.js("bpm.textContent+' reset tip: '+placeTip.textContent+' lit '+(window.lit||0)"), b.log
+
+
 async def main():
     with tempfile.TemporaryDirectory(dir=r"D:\Temp") as tmp:
         jobs = [case("slow", 8911, tmp, 52), case("rest", 8921, tmp, 78), case("fast", 8931, tmp, 124),
-                case("weak", 8941, tmp, 66, depth=.6), case("lift", 8951, tmp, 88, lift=(9, 11)), case("nofinger", 8961, tmp, None), video(8971, 71), looks(8981)]
+                case("weak", 8941, tmp, 66, depth=.6), case("lift", 8951, tmp, 88, lift=(9, 11)), case("nofinger", 8961, tmp, None), video(8971, 71), looks(8981),
+                far_flash(8861, tmp, True), far_flash(8871, tmp, True, 2), far_flash(8881, tmp, False)]
+        if 'far' in sys.argv:   # รันเฉพาะกรณีแฟลชไกล
+            for j in jobs[:-3]: j.close()
+            jobs = jobs[-3:]
         for r in await asyncio.gather(*jobs, return_exceptions=True):
             print(r if isinstance(r, tuple) else repr(r))
 
