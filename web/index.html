@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>ชีพจรจากกล้อง</title>
+<meta name="claude:search" content="หน้าเว็บภาษาไทยที่วัดชีพจรจากปลายนิ้วบนกล้องหลังของมือถือ ผู้ใช้แตะนิ้วค้าง 20 วินาที เห็นคลื่นชีพจรสด อัตราต่อนาที และรูปคลื่นหนึ่งจังหวะพร้อมคำอธิบาย ใช้เพื่อเรียนรู้ ไม่ใช่วินิจฉัย หน้าตาเป็นวงกลมสีแดงขนาดใหญ่ รู้จักในชื่อ PPG หรือเครื่องวัดหัวใจด้วยกล้อง">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-view="home">
+
+<main>
+  <section id="stage" aria-label="พื้นที่วัด">
+    <div id="lens">
+      <video id="cam" playsinline muted></video>
+      <canvas id="wave" aria-hidden="true"></canvas>
+      <svg id="how" viewBox="0 0 300 300" role="img" aria-label="ภาพปลายนิ้วปิดกล้องหลังและแฟลชของมือถือ">
+        <rect width="300" height="300" fill="var(--red)"/>
+        <g transform="rotate(-10 150 150)">
+          <rect x="72" y="42" width="196" height="330" rx="34" fill="var(--phone2)"/>
+          <rect x="64" y="38" width="196" height="330" rx="34" fill="var(--phone)"/>
+          <rect x="82" y="56" width="92" height="104" rx="26" fill="var(--phone2)"/>
+          <circle cx="112" cy="88" r="19" fill="#14060a"/><circle cx="112" cy="88" r="9" fill="#3a1a22"/><circle cx="107" cy="83" r="3.5" fill="#fff"/>
+          <circle cx="150" cy="88" r="8" fill="#ffe9a8"/>
+          <circle cx="112" cy="131" r="15" fill="#14060a"/><circle cx="112" cy="131" r="7" fill="#3a1a22"/>
+        </g>
+        <g id="finger">
+          <circle cx="112" cy="104" r="62" fill="#ff8a73" opacity=".45"/>
+          <path d="M-60 330 L-60 268 L64 92 C80 62 118 58 138 78 C158 98 150 128 128 148 L4 330Z" fill="#f0b394"/>
+          <path d="M4 330 L128 148 C150 128 158 98 138 78 C150 104 138 122 118 138 L-22 330Z" fill="#d98f70"/>
+          <path d="M80 88 C92 74 116 74 126 88 C118 104 100 116 86 118 C74 112 72 100 80 88Z" fill="#ffdccb"/>
+        </g>
+      </svg>
+    </div>
+    <svg id="ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="48.4"/><circle id="arc" cx="50" cy="50" r="48.4" pathLength="100"/></svg>
+    <div id="live" hidden><b id="liveBpm">--</b><span>ครั้ง/นาที</span></div>
+  </section>
+
+  <section id="panel">
+    <div class="view" data-for="home">
+      <h1>ดูชีพจรตัวเองผ่านกล้องมือถือ</h1>
+      <p>วางปลายนิ้วชี้ให้ปิดกล้องหลังและแฟลช แล้วค้างไว้ 20 วินาที</p>
+      <div class="btns">
+        <button id="start" class="main">เริ่มวัด</button>
+        <button id="demo">ดูตัวอย่างก่อน</button>
+      </div>
+      <label class="link" for="file">หรือเลือกวิดีโอนิ้วแตะกล้องที่ถ่ายไว้</label>
+      <input id="file" type="file" accept="video/*">
+      <p class="note">ภาพประมวลผลในเครื่องนี้ ไม่ถูกบันทึกหรือส่งออก</p>
+    </div>
+
+    <div class="view" data-for="place">
+      <h1 id="placeMsg" aria-live="polite">วางนิ้วปิดกล้องกับแฟลช</h1>
+      <p id="placeTip">ภาพในวงกลมควรกลายเป็นสีแดงทั้งวง</p>
+      <div class="btns">
+        <button id="force" class="main" hidden>นิ้ววางแล้ว เริ่มเลย</button>
+        <button id="swap" hidden>เปลี่ยนกล้อง</button>
+        <button class="stop">ยกเลิก</button>
+      </div>
+    </div>
+
+    <div class="view" data-for="run">
+      <h1 id="runMsg" aria-live="polite">ค้างนิ้วไว้นิ่ง ๆ</h1>
+      <p id="runTip">แตะเบา ๆ พอปิดกล้อง ไม่ต้องกดแรง</p>
+      <div class="btns"><button class="stop">หยุด</button></div>
+    </div>
+
+    <div class="view" data-for="done">
+      <h1 class="big"><b id="bpm">--</b> <span>ครั้ง/นาที</span></h1>
+      <p id="clear"></p>
+      <figure>
+        <svg id="beat" role="img" aria-label="รูปคลื่นเฉลี่ยหนึ่งจังหวะ"></svg>
+        <figcaption id="beatNote"></figcaption>
+      </figure>
+      <fieldset>
+        <legend>ตอนวัดกำลังทำอะไร</legend>
+        <label><input type="radio" name="act" value="นั่งพัก" checked><span>นั่งพัก</span></label>
+        <label><input type="radio" name="act" value="เพิ่งลุกยืน"><span>เพิ่งลุกยืน</span></label>
+        <label><input type="radio" name="act" value="เพิ่งขยับตัว"><span>เพิ่งขยับตัว</span></label>
+      </fieldset>
+      <div class="btns"><button id="again" class="main">วัดอีกครั้งเพื่อเทียบ</button><button class="stop">กลับหน้าแรก</button></div>
+    </div>
+
+    <div class="view" data-for="fail">
+      <h1 id="failMsg">ครั้งนี้วัดไม่ได้</h1>
+      <p id="failTip"></p>
+      <div class="btns"><button id="retry" class="main">ลองใหม่</button><button class="stop">กลับหน้าแรก</button></div>
+    </div>
+  </section>
+</main>
+
+<section id="log" hidden>
+  <h2>ผลที่วัดในรอบนี้</h2>
+  <ol id="rows"></ol>
+  <p class="note">รายการนี้หายไปเมื่อปิดหน้าเว็บ</p>
+</section>
+
+<section id="about">
+  <div>
+    <h2>กล้องเห็นชีพจรได้อย่างไร</h2>
+    <p>ทุกครั้งที่หัวใจบีบ เลือดจะพุ่งมาถึงปลายนิ้ว เลือดดูดแสงแฟลชไว้มากขึ้น ภาพจึงมืดลงเล็กน้อยจนตาเปล่ามองไม่ออก เว็บนี้วัดความสว่างทุกเฟรมแล้วนับจังหวะที่มืดลง</p>
+  </div>
+  <div>
+    <h2>แม่นแค่ไหน</h2>
+    <p id="acc">กำลังทดสอบ</p>
+  </div>
+  <div>
+    <h2>ใช้เพื่อเรียนรู้เท่านั้น</h2>
+    <p>เว็บนี้บอกไม่ได้ว่าหัวใจปกติหรือผิดปกติ ผู้ใหญ่ขณะพักมักอยู่ราว 60–100 ครั้ง/นาที ถ้าเจ็บหน้าอก หายใจไม่ออก หรือหน้ามืดจะเป็นลม ให้โทร <a href="tel:1669">1669</a> ทันที ไม่ต้องวัดก่อน</p>
+  </div>
+</section>
+
+<script src="ppg.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

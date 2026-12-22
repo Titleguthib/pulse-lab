@@ -1,0 +1,298 @@
+// หน้าจอและกล้อง ส่วนการคำนวณอยู่ใน ppg.js
+{
+  "use strict";
+  const $ = id => document.getElementById(id), body = document.body, video = $("cam");
+  const NEED = 20, MAX = 30, SETTLE = 1000, TYPICAL_ERR = 5;
+  const calm = matchMedia("(prefers-reduced-motion:reduce)");
+  const probe = document.createElement("canvas"); probe.width = 64; probe.height = 48;
+  const pctx = probe.getContext("2d", { willReadFrequently: true });
+
+  let run = null;            // รอบที่กำลังวัด
+  const results = [];        // เก็บในหน่วยความจำเท่านั้น
+  let camIds = [], camAt = -1;
+
+  const view = v => { body.dataset.view = v; $("live").hidden = v !== "run"; if (v === "home") $("arc").style.strokeDasharray = "0 100"; };
+  const say = (id, t) => { if ($(id).textContent !== t) $(id).textContent = t; };
+  const newData = () => ({ t: [], r: [], g: [], b: [] });
+
+  // ---------- อ่านหนึ่งเฟรม ----------
+  function readFrame() {
+    const w = video.videoWidth, h = video.videoHeight;
+    if (!w) return null;
+    pctx.imageSmoothingQuality = "medium";
+    pctx.drawImage(video, w * .15, h * .15, w * .7, h * .7, 0, 0, 64, 48);
+    const p = pctx.getImageData(0, 0, 64, 48).data, n = p.length / 4;
+    let r = 0, g = 0, b = 0, rr = 0;
+    for (let i = 0; i < p.length; i += 4) { r += p[i]; g += p[i + 1]; b += p[i + 2]; rr += p[i] * p[i]; }
+    r /= n; g /= n; b /= n;
+    const uneven = Math.sqrt(Math.max(0, rr / n - r * r)) / (r || 1);
+    return { r, g, b, finger: r > 50 && r / (r + g + b) > .5 && uneven < .35, dark: r + g + b < 60 };
+  }
+
+  function eachFrame(me, fn) {
+    let last = -1;
+    const tick = (now, meta) => {
+      if (run !== me) return;
+      const t = meta ? (me.file ? meta.mediaTime * 1000 : meta.captureTime ?? now) : me.file ? video.currentTime * 1000 : now;
+      if (t > last) { last = t; const f = readFrame(); if (f) fn(t, f); }
+      if (run === me) next();
+    };
+    const next = () => video.requestVideoFrameCallback ? video.requestVideoFrameCallback(tick) : requestAnimationFrame(n => tick(n));
+    next();
+  }
+
+  // ---------- เริ่มและหยุด ----------
+  function stop() {
+    if (!run) return;
+    clearInterval(run.timer);
+    run.stream?.getTracks().forEach(t => t.stop()); // ปิดไฟแฟลชไปด้วย
+    if (run.url) URL.revokeObjectURL(run.url);
+    video.pause(); video.srcObject = null; video.removeAttribute("src");
+    $("lens").style.transform = "";
+    run = null;
+  }
+  const home = () => { stop(); view("home"); };
+  function fail(msg, tip) { stop(); say("failMsg", msg); say("failTip", tip); view("fail"); }
+
+  async function start(deviceId) {
+    stop();
+    const me = run = { data: newData(), since: 0, lost: 0, t0: performance.now() };
+    say("placeMsg", "วางนิ้วปิดกล้องกับแฟลช");
+    say("placeTip", "ภาพในวงกลมควรกลายเป็นสีแดงทั้งวง");
+    $("force").hidden = $("swap").hidden = true;
+    view("place");
+    let stream;
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) throw { name: "Unsupported" };
+      const size = { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } };
+      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: deviceId ? { ...size, deviceId: { exact: deviceId } } : { ...size, facingMode: { ideal: "environment" } } });
+    } catch (e) {
+      if (run !== me) return;
+      if (e.name === "NotFoundError") return fail("ไม่พบกล้อง", "เปิดหน้านี้บนมือถือ หรือเลือกวิดีโอนิ้วแตะกล้องที่ถ่ายไว้จากหน้าแรก");
+      if (e.name === "NotReadableError") return fail("แอปอื่นกำลังใช้กล้องอยู่", "ปิดแอปนั้นแล้วกดลองใหม่");
+      return fail("เปิดกล้องไม่ได้", "เปิดลิงก์นี้ใน Chrome หรือ Safari แล้วกดอนุญาตให้ใช้กล้อง ถ้ายังไม่ได้ ให้ถ่ายวิดีโอนิ้วแตะกล้องพร้อมเปิดแฟลช 25 วินาที แล้วเลือกวิดีโอจากหน้าแรก");
+    }
+    if (run !== me) return stream.getTracks().forEach(t => t.stop());
+    me.stream = stream;
+    video.srcObject = stream;
+    await video.play().catch(() => {});
+    const track = stream.getVideoTracks()[0];
+    try {
+      if (track.getCapabilities?.().torch) { await track.applyConstraints({ advanced: [{ torch: true }] }); me.torch = true; }
+    } catch { /* เครื่องนี้เปิดไฟผ่านเว็บไม่ได้ */ }
+    if (run !== me) return;
+    if (!me.torch) say("placeTip", "เครื่องนี้เปิดแฟลชผ่านเว็บไม่ได้ ให้หันกล้องเข้าหาแสงสว่าง แล้ววางนิ้วปิดกล้อง");
+    try {
+      camIds = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput" && !/front|user|หน้า/i.test(d.label)).map(d => d.deviceId);
+      camAt = camIds.indexOf(track.getSettings().deviceId);
+      if (run === me) $("swap").hidden = camIds.length < 2;
+    } catch { /* ไม่มีรายชื่อกล้อง */ }
+    eachFrame(me, (t, f) => onFrame(me, t, f));
+  }
+
+  function onFrame(me, t, f) {
+    const ok = f.finger || me.forced;
+    if (body.dataset.view === "place") {
+      if (!ok) {
+        me.since = 0;
+        if (performance.now() - me.t0 > 8000) $("force").hidden = false;
+        if (f.dark && !me.torch) say("placeMsg", "มืดไป หาที่สว่างกว่านี้");
+        else say("placeMsg", me.slipped ? "นิ้วขยับออก วางใหม่อีกครั้ง" : "วางนิ้วปิดกล้องกับแฟลช");
+        return;
+      }
+      me.since ||= t;
+      say("placeMsg", "ใช่เลย ค้างไว้");
+      if (t - me.since > 800) begin(me, t + SETTLE); // รอให้กล้องปรับแสงเสร็จก่อนเก็บ
+      return;
+    }
+    if (!ok) {
+      me.lost ||= t;
+      if (t - me.lost > 400) { me.slipped = true; me.since = 0; me.t0 = performance.now(); clearInterval(me.timer); view("place"); }
+      return;
+    }
+    me.lost = 0;
+    if (t >= me.from) push(me, t, f);
+  }
+
+  function push(me, t, f) {
+    const d = me.data;
+    d.t.push(t); d.r.push(f.r); d.g.push(f.g); d.b.push(f.b);
+  }
+  const seconds = d => d.t.length > 1 ? (d.t.at(-1) - d.t[0]) / 1000 : 0;
+  function tail(d, sec) {
+    const from = d.t.at(-1) - sec * 1000, i = Math.max(0, d.t.findIndex(t => t >= from));
+    return { t: d.t.slice(i), r: d.r.slice(i), g: d.g.slice(i), b: d.b.slice(i) };
+  }
+
+  function begin(me, from) {
+    me.data = newData(); me.from = from; me.lost = 0; me.ch = null; me.checks = 0;
+    say("runMsg", me.demo ? "ตัวอย่างจากสัญญาณจำลอง" : me.file ? "กำลังอ่านวิดีโอ" : "ค้างนิ้วไว้นิ่ง ๆ");
+    say("runTip", me.demo ? "ไม่ใช่ชีพจรของคุณ" : me.file ? "ใช้เวลาเท่าความยาววิดีโอ" : "แตะเบา ๆ พอปิดกล้อง ไม่ต้องกดแรง");
+    say("liveBpm", "--");
+    view("run");
+    clearInterval(me.timer);
+    let n = 0;
+    me.timer = setInterval(() => { if (run === me) step(me, n++); }, 66);
+  }
+
+  function step(me, n) {
+    const sec = seconds(me.data);
+    const part = me.file ? video.currentTime / (video.duration || 1) : sec / NEED;
+    $("arc").style.strokeDasharray = `${Math.min(100, part * 100)} 100`;
+    if (sec < 1) return drawWave(null);
+    const live = tail(me.data, 7);
+    drawWave(PPG.pulseWave(live.t, live[me.ch || (Math.max(...live.r) - Math.min(...live.r) > .05 ? "r" : "g")]));
+    if (n % 8 === 0 && sec >= 5) {
+      const a = PPG.analyze(tail(me.data, 12));
+      if (a.channel) me.ch = a.channel;
+      say("liveBpm", a.ok ? String(Math.round(a.bpm)) : "--");
+    }
+    if (me.file || sec < NEED || n % 15) return;
+    const res = PPG.analyze(tail(me.data, NEED));
+    if (res.ok) return finish(me, tail(me.data, NEED), res);
+    if (sec < MAX) return say("runMsg", "ขออีกนิด สัญญาณยังไม่นิ่ง");
+    explain(res);
+  }
+
+  function explain(res) {
+    const tips = {
+      flat: "กล้องมองไม่เห็นความเปลี่ยนแปลงของแสง ลองแตะเบาลง หรือเลื่อนนิ้วให้แฟลชส่องผ่าน",
+      short: "ได้ภาพนิ้วแตะกล้องสั้นไป ต้องต่อเนื่องอย่างน้อย 10 วินาที",
+      unstable: "ชีพจรที่จับได้ระหว่างวัดไม่คงที่ วางมือบนโต๊ะ อยู่นิ่ง ๆ แล้วลองใหม่",
+    };
+    fail("ครั้งนี้วัดไม่ได้", tips[res.reason] || "สัญญาณไม่ชัดพอ จึงไม่แสดงตัวเลข ลองวางมือบนโต๊ะ แตะเบาลง และอุ่นมือถ้ามือเย็น");
+  }
+
+  // ---------- คลื่นสด ----------
+  const wave = $("wave"), wctx = wave.getContext("2d");
+  let amp = 0;
+  function drawWave(w) {
+    const S = wave.clientWidth, k = devicePixelRatio || 1;
+    if (wave.width !== Math.round(S * k)) wave.width = wave.height = Math.round(S * k);
+    wctx.setTransform(k, 0, 0, k, 0, 0);
+    wctx.clearRect(0, 0, S, S);
+    if (!w) return;
+    const n = Math.min(w.length, 5 * PPG.CFG.fs), s = w.subarray(w.length - n);
+    const top = Math.max(...s.map(Math.abs)) || 1;
+    amp = amp ? amp * .8 + top * .2 : top;
+    const mid = S * .64, H = S * .15, X = i => S - ((n - 1 - i) / (5 * PPG.CFG.fs)) * S, Y = v => mid - Math.max(-1.3, Math.min(1.3, v / amp)) * H;
+    wctx.beginPath();
+    for (let i = 0; i < n; i += 2) wctx.lineTo(X(i), Y(s[i]));
+    wctx.lineWidth = Math.max(3, S * .013); wctx.lineJoin = wctx.lineCap = "round"; wctx.strokeStyle = "#fff";
+    wctx.stroke();
+    if (!calm.matches) $("lens").style.transform = `scale(${(1 + .025 * Math.max(-1, Math.min(1, s[n - 1] / amp))).toFixed(4)})`;
+  }
+
+  // ---------- ผล ----------
+  function finish(me, data, res) {
+    const demo = me.demo, beat = PPG.oneBeat(data, res);
+    stop();
+    say("bpm", String(Math.round(res.bpm)));
+    say("clear", demo ? "ตัวอย่างจากสัญญาณจำลอง ไม่ใช่ชีพจรของคุณ" : res.level === "clear" ? "สัญญาณชัด" : "สัญญาณพอใช้ ลองวัดซ้ำเพื่อยืนยัน");
+    say("again", demo ? "วัดของจริง" : "วัดอีกครั้งเพื่อเทียบ");
+    document.querySelector("fieldset").hidden = demo;
+    if (!demo) {
+      results.push({ bpm: res.bpm, act: document.querySelector("[name=act]:checked").value, at: new Date() });
+      drawLog();
+    }
+    view("done");
+    lastBeat = beat && { ...beat, bpm: res.bpm };
+    drawBeat();
+    $("panel").scrollIntoView({ block: "nearest" });
+  }
+
+  let lastBeat = null;
+  const NS = "http://www.w3.org/2000/svg";
+  const el = (tag, attrs, text) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text) e.textContent = text; return e; };
+  function drawBeat() {
+    const svg = $("beat"), W = svg.clientWidth, H = 230, b = lastBeat;
+    if (!W || !b) return svg.replaceChildren();
+    const lo = Math.min(...b.y), hi = Math.max(...b.y), n = b.y.length;
+    const X = i => 4 + (i / (n - 1)) * (W - 8), Y = v => H - 34 - ((v - lo) / (hi - lo || 1)) * (H - 84);
+    const path = b.y.map((v, i) => `${i ? "L" : "M"}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`).join("");
+    const px = X(b.peak), base = H - 34;
+    let up = b.peak; while (up > 0 && b.y[up - 1] < b.y[up]) up--;
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    svg.replaceChildren(
+      el("path", { class: "area", d: `${path}L${X(n - 1)} ${base}L${X(0)} ${base}Z` }),
+      el("path", { class: "ln", d: path }),
+      el("circle", { class: "dot", cx: px, cy: Y(b.y[b.peak]), r: 8 }),
+      el("text", { x: px, y: 22, "text-anchor": "middle" }, "เลือดเต็มปลายนิ้ว"),
+      el("line", { class: "tick", x1: X(up), x2: X(up), y1: Y(b.y[up]), y2: base + 8 }),
+      el("text", { x: Math.max(X(up), 44), y: H - 8, "text-anchor": "middle" }, "หัวใจบีบ"),
+      el("text", { x: W - 4, y: H - 8, "text-anchor": "end" }, "เลือดไหลกลับ รอจังหวะถัดไป"),
+    );
+    say("beatNote", `หนึ่งจังหวะของหัวใจ ยาว ${(60 / b.bpm).toFixed(2)} วินาที เฉลี่ยจาก ${b.count} จังหวะ`);
+  }
+  new ResizeObserver(drawBeat).observe($("beat"));
+
+  function drawLog() {
+    $("log").hidden = !results.length;
+    const items = results.map(r => {
+      const li = document.createElement("li"), name = document.createElement("span"), bar = document.createElement("i");
+      name.textContent = r.act;
+      bar.textContent = `${Math.round(r.bpm)} ครั้ง/นาที`;
+      bar.style.width = `max(8.4em,${Math.min(100, r.bpm / 1.8)}%)`;
+      li.append(name, bar);
+      return li;
+    });
+    if (results.length > 1) {
+      const [a, b] = results.slice(-2), d = Math.round(b.bpm) - Math.round(a.bpm), li = document.createElement("li"), p = document.createElement("p");
+      p.style.gridColumn = "1/-1";
+      p.textContent = Math.abs(d) <= TYPICAL_ERR ? "สองครั้งล่าสุดต่างกันน้อยกว่าที่เว็บนี้แยกได้ ถือว่าใกล้เคียงกัน" : `ครั้งล่าสุด${d > 0 ? "เร็วขึ้น" : "ช้าลง"} ${Math.abs(d)} ครั้ง/นาที`;
+      li.append(p); items.push(li);
+    }
+    $("rows").replaceChildren(...items);
+  }
+
+  // ---------- วิดีโอจากเครื่อง ----------
+  async function openFile(file) {
+    stop();
+    const me = run = { file: true, data: newData(), url: URL.createObjectURL(file) };
+    const segs = [me.data];
+    video.src = me.url;
+    begin(me, 0);
+    const done = () => {
+      if (run !== me) return;
+      const d = segs.concat([me.data]).sort((a, b) => seconds(b) - seconds(a))[0];
+      const res = seconds(d) < 10 ? { ok: false, reason: "short" } : PPG.analyze(tail(d, MAX));
+      res.ok ? finish(me, tail(d, MAX), res) : explain(res);
+    };
+    video.onended = done;
+    video.onerror = () => run === me && fail("เปิดวิดีโอนี้ไม่ได้", "ลองเลือกไฟล์ MP4 หรือถ่ายใหม่ด้วยแอปกล้องของเครื่อง");
+    let gone = 0;
+    eachFrame(me, (t, f) => {
+      if (f.finger) { gone = 0; if (t > 500) push(me, t, f); }
+      else if (++gone === 10 && me.data.t.length) { segs.push(me.data); me.data = newData(); }
+    });
+    await video.play().catch(() => run === me && video.onerror());
+  }
+
+  // ---------- ตัวอย่าง ----------
+  function demo() {
+    stop();
+    const me = run = { demo: true }, T = 60 / 74;
+    begin(me, 0);
+    const t0 = performance.now() - 13000;
+    let t = t0;
+    const fill = () => {
+      if (run !== me) return;
+      for (; t < performance.now(); t += 33.3) {
+        const s = (t - t0) / 1000, p = ((s + .02 * Math.sin(1.5 * s)) % T) / T;
+        const y = Math.exp(-(((p - .2) / .1) ** 2)) + .38 * Math.exp(-(((p - .5) / .13) ** 2)) + .05 * Math.random() + .3 * Math.sin(1.4 * s);
+        push(me, t, { r: 210 - y, g: 30 - y / 2, b: 20 - y / 3 });
+      }
+      requestAnimationFrame(fill);
+    };
+    fill();
+  }
+
+  $("start").onclick = $("again").onclick = $("retry").onclick = () => start();
+  $("demo").onclick = demo;
+  $("swap").onclick = () => start(camIds[(camAt + 1) % camIds.length]);
+  $("force").onclick = () => { if (run) run.forced = true; };
+  $("file").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if (f) openFile(f); };
+  document.querySelectorAll(".stop").forEach(b => b.onclick = home);
+  document.querySelectorAll("[name=act]").forEach(r => r.onchange = () => { if (results.length) { results.at(-1).act = r.value; drawLog(); } });
+  document.addEventListener("visibilitychange", () => { if (document.hidden && run && !run.demo) home(); });
+}

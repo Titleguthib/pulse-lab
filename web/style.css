@@ -1,0 +1,88 @@
+:root{
+  color-scheme:light dark;
+  --bg:light-dark(#ffffff,#1d070d);
+  --ink:light-dark(#2a0a12,#ffeef0);
+  --soft:light-dark(#6d4650,#d3a9b1);
+  --red:light-dark(#e3203f,#d81b3a);
+  --btn:light-dark(#c9142f,#ff5d74);
+  --btn-ink:light-dark(#ffffff,#2a0a12);
+  --band:light-dark(#ffe1e3,#320f18);
+  --line:light-dark(#e9bcc2,#5c2531);
+  --phone:light-dark(#fff6f4,#f3dcdc);
+  --phone2:light-dark(#e9c9c8,#c9a5a7);
+}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.6 Anuphan,"Noto Sans Thai","Sukhumvit Set",Thonburi,"Leelawadee UI",system-ui,sans-serif;overflow-x:clip}
+h1,h2,p,figure,ol,fieldset{margin:0;padding:0;border:0}
+h1{font-size:clamp(28px,7.4vw,46px);line-height:1.25;font-weight:700;text-wrap:balance}
+h2{font-size:21px;line-height:1.35;font-weight:600}
+a{color:inherit}
+
+main{display:grid;gap:28px;justify-items:center;padding:24px 20px 36px;max-width:1120px;margin:auto}
+#stage{position:relative;width:min(78vw,46svh,440px);aspect-ratio:1}
+#lens{position:absolute;inset:3.2%;border-radius:50%;overflow:hidden;background:var(--red);will-change:transform}
+#lens>*{position:absolute;inset:0;width:100%;height:100%}
+#cam{object-fit:cover;opacity:0}
+[data-view=place] #cam{opacity:1}
+#how{display:none}
+[data-view=home] #how,[data-view=fail] #how{display:block}
+#finger{animation:tap 2.8s ease-in-out infinite}
+@keyframes tap{0%,100%{transform:translate(-10px,14px)}35%,75%{transform:none}}
+#ring{position:absolute;inset:0;transform:rotate(-90deg)}
+#ring circle{fill:none;stroke:var(--line);stroke-width:1.6}
+#ring #arc{stroke:var(--btn);stroke-width:3;stroke-linecap:round;stroke-dasharray:0 100}
+#live{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;color:#fff;padding-bottom:34%}
+#live b{font-size:clamp(56px,17vw,92px);line-height:1;font-weight:700;font-variant-numeric:tabular-nums}
+#live span{font-size:17px}
+
+#panel{width:100%;max-width:460px;text-align:center}
+.view{display:none;gap:14px}
+[data-view=home] [data-for=home],[data-view=place] [data-for=place],[data-view=run] [data-for=run],[data-view=done] [data-for=done],[data-view=fail] [data-for=fail]{display:grid}
+[data-view=done] #stage{display:none}
+[data-view=done] main{padding-top:36px}
+.btns{display:grid;gap:10px;margin-top:6px}
+button{font:inherit;font-weight:600;min-height:54px;padding:10px 22px;border-radius:27px;border:2px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+button.main{background:var(--btn);border-color:var(--btn);color:var(--btn-ink)}
+button:active{transform:scale(.98)}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.link{display:inline-block;justify-self:center;padding:10px;text-decoration:underline;text-underline-offset:4px;cursor:pointer}
+#file{position:absolute;width:1px;height:1px;opacity:0}
+#file:focus-visible{outline:none}.link:has(+#file:focus-visible){outline:3px solid var(--ink)}
+.note{color:var(--soft);font-size:15px}
+
+.big b{font-size:clamp(88px,27vw,132px);line-height:1;font-variant-numeric:tabular-nums;color:var(--btn)}
+.big span{font-size:20px;font-weight:500}
+#beat{display:block;width:100%;height:230px;overflow:visible}
+#beat text{fill:var(--ink);font:500 15px Anuphan,"Noto Sans Thai",Thonburi,sans-serif}
+#beat .area{fill:var(--band)}#beat .ln{fill:none;stroke:var(--btn);stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
+#beat .tick{stroke:var(--soft);stroke-width:1.5}#beat .dot{fill:var(--btn);stroke:var(--bg);stroke-width:3}
+figcaption{color:var(--soft);font-size:15px}
+fieldset{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+legend{padding:0;margin:0 auto 8px;font-size:16px}
+fieldset label{position:relative}
+fieldset input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+fieldset span{display:block;padding:9px 16px;border-radius:22px;border:2px solid var(--line);font-size:16px}
+fieldset input:checked+span{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+fieldset input:focus-visible+span{outline:3px solid var(--btn);outline-offset:2px}
+
+#log{max-width:700px;margin:auto;padding:8px 20px 44px}
+#rows{list-style:none;margin:14px 0 10px;display:grid;gap:10px}
+#rows li{display:grid;grid-template-columns:7.2em minmax(0,1fr);align-items:center;gap:12px}
+#rows i{display:block;background:var(--btn);color:var(--btn-ink);border-radius:8px;padding:7px 12px;font-style:normal;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+#about{background:var(--band);padding:44px max(20px,calc(50vw - 540px));display:grid;gap:30px}
+#about p{margin-top:8px;max-width:62ch}
+
+@media(min-width:860px){
+  main{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:56px;padding-block:56px 72px}
+  #stage{width:min(100%,64svh,480px)}
+  #panel{text-align:left;justify-self:start}
+  .btns{display:flex;flex-wrap:wrap}.link{justify-self:start;padding-inline:0}
+  fieldset{justify-content:flex-start}legend{margin-left:0}
+  [data-view=done] main{grid-template-columns:minmax(0,640px);justify-content:center}
+  [data-view=done] #panel{max-width:none}
+  #about{grid-template-columns:repeat(3,minmax(0,1fr));gap:44px}
+}
+@media(prefers-reduced-motion:reduce){#finger{animation:none}button:active{transform:none}}
