@@ -2,7 +2,7 @@
 
 เว็บวัดชีพจรจากปลายนิ้วบนกล้องหลังของมือถือ สำหรับนักเรียนและคนทั่วไป ใช้เพื่อเรียนรู้ ไม่ใช่วินิจฉัย
 
-- `docs/ppg.js` ตัวคำนวณ · `docs/app.js` กล้องและหน้าจอ · `docs/index.html`, `style.css`
+- `docs/ppg.js` ตัวคำนวณ · `docs/app.js` กล้องและหน้าจอ · `docs/quality.js` แถบคุณภาพสัญญาณและคำแนะนำ (ไม่ใช้ตัดสินผล เกณฑ์ยังไม่ได้ปรับกับมือถือจริง) · `docs/index.html`, `style.css`
 - `tests/e2e.py` กล้องจำลอง + ไฟล์วิดีโอ + ภาพหน้าจอ · `tests/errors.py` ข้อความเมื่อเปิดกล้องไม่ได้
 - `tests/TEST_PLAN.md` แผนสอบ · `make_ref.py` ค่าจริงจาก ECG · `final_test.py` รอบ 1 · `final_test2.py` รอบ 2 · `app_like.py` ขั้นตอนใช้จริงบน Welltory
 

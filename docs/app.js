@@ -13,7 +13,7 @@
 
   const view = v => { body.dataset.view = v; $("live").hidden = v !== "run"; if (v === "home") $("arc").style.strokeDasharray = "0 100"; };
   const say = (id, t) => { if ($(id).textContent !== t) $(id).textContent = t; };
-  const newData = () => ({ t: [], r: [], g: [], b: [] });
+  const newData = () => ({ t: [], r: [], g: [], b: [], k: [] }); // k = สัดส่วนแสงที่ลอดเข้ามา
 
   // ---------- อ่านหนึ่งเฟรม ----------
   function readFrame() {
@@ -22,12 +22,12 @@
     pctx.imageSmoothingQuality = "medium";
     pctx.drawImage(video, w * .15, h * .15, w * .7, h * .7, 0, 0, 64, 48);
     const p = pctx.getImageData(0, 0, 64, 48).data, n = p.length / 4;
-    let r = 0, g = 0, b = 0, rr = 0;
-    for (let i = 0; i < p.length; i += 4) { r += p[i]; g += p[i + 1]; b += p[i + 2]; rr += p[i] * p[i]; }
+    let r = 0, g = 0, b = 0, rr = 0, k = 0;
+    for (let i = 0; i < p.length; i += 4) { r += p[i]; g += p[i + 1]; b += p[i + 2]; rr += p[i] * p[i]; if (p[i] > 60 && p[i + 1] > .75 * p[i]) k++; }
     r /= n; g /= n; b /= n;
     const uneven = Math.sqrt(Math.max(0, rr / n - r * r)) / (r || 1);
     const red = r / (r + g + b || 1);
-    return { r, g, b, finger: r > 50 && red > .5 && uneven < .35, maybe: r > 25 && red > .4 && uneven < .5, dark: r + g + b < 60, dim: r + g + b < 60 || (r <= 50 && red > .4) };
+    return { r, g, b, k: k / n, part: red > .4 && k / n > .03, finger: r > 50 && red > .5 && uneven < .35, maybe: r > 25 && red > .4 && uneven < .5, dark: r + g + b < 60, dim: r + g + b < 60 || (r <= 50 && red > .4) };
   }
 
   function eachFrame(me, fn) {
@@ -104,6 +104,7 @@
         if (far) say("placeMsg", "แสงแฟลชยังไปไม่ถึงกล้อง");
         else if (f.dark && !me.torch) say("placeMsg", "มืดไป หาที่สว่างกว่านี้");
         else if (me.forced) say("placeMsg", "ยังไม่เห็นนิ้วบนกล้อง ลองเลื่อนนิ้ว");
+        else if (f.part) say("placeMsg", "ยังมีแสงลอด เลื่อนนิ้วให้ปิดกล้องมิด");
         else say("placeMsg", me.slipped ? "นิ้วขยับออก วางใหม่อีกครั้ง" : "วางนิ้วปิดกล้องกับแฟลช");
         return;
       }
@@ -115,25 +116,68 @@
     }
     if (!ok) {
       me.lost ||= t;
-      if (t - me.lost > 400) { me.slipped = true; me.since = 0; me.t0 = performance.now(); clearInterval(me.timer); view("place"); }
+      if (t - me.lost > 400) { me.slipped = true; me.since = 0; me.t0 = performance.now(); clearInterval(me.timer); unlock(me, t); view("place"); }
       return;
     }
     me.lost = 0;
-    if (t >= me.from) push(me, t, f);
+    if (t < me.from) return;
+    if (!me.lock && !me.noLock) return void lock(me, f);
+    if (me.lock === "wait") return;
+    if (me.lock === "set") { me.lock = "check"; me.lockAt = t; me.from = t + 500; return; }
+    if (me.lock === "check") {
+      me.lock = "on";
+      const now = f.r + f.g + f.b;
+      if (now < .75 * me.before || now > 1.33 * me.before) { unlock(me, t); me.from = t + SETTLE; return; } // ล็อกแล้วภาพเปลี่ยนไปมาก ให้กล้องปรับเองตามเดิม
+    }
+    push(me, t, f);
+  }
+
+  // ---------- ล็อกความสว่างกล้อง ----------
+  // กล้องที่ปรับแสงเองอาจไล่ตามชีพจรจนคลื่นเล็กลง จึงขอให้ค้างค่าเดิมไว้ระหว่างวัด เครื่องที่สั่งไม่ได้ก็วัดแบบเดิม
+  const light = me => me.torch ? [{ torch: true }] : []; // คำสั่งใหม่ทับของเก่าทั้งหมด จึงต้องสั่งเปิดไฟซ้ำทุกครั้ง
+  async function lock(me, f) {
+    me.lock = "wait"; me.before = f.r + f.g + f.b;
+    let ok = false;
+    try {
+      const tr = me.stream.getVideoTracks()[0], can = tr.getCapabilities?.() || {}, now = tr.getSettings?.() || {}, sets = [];
+      const keep = (...names) => Object.fromEntries(names.filter(n => can[n] && now[n]).map(n => [n, now[n]]));
+      if (can.exposureMode?.includes("manual")) sets.push({ exposureMode: "manual", ...keep("exposureTime", "iso") });
+      if (can.whiteBalanceMode?.includes("manual")) sets.push({ whiteBalanceMode: "manual", ...keep("colorTemperature") });
+      if (sets.length) {
+        me.touched = true;
+        await Promise.race([tr.applyConstraints({ advanced: [...light(me), ...sets] }), new Promise((_, no) => setTimeout(no, 1500))]);
+        ok = true;
+      }
+    } catch { /* สั่งไม่ได้ ใช้แบบเดิม */ }
+    if (run !== me || me.lock !== "wait") return;
+    if (ok) me.lock = "set"; else unlock(me, 0);
+  }
+  function unlock(me, t) {
+    if (!me.lock) return;
+    if (!me.lockAt || t - me.lockAt < 1500) me.noLock = true; // เพี้ยนทันทีหลังล็อก = เครื่องนี้ไม่ควรล็อก
+    me.lock = null; me.lockAt = 0;
+    if (!me.touched) return;
+    me.touched = false;
+    try {
+      const tr = me.stream.getVideoTracks()[0], can = tr.getCapabilities?.() || {};
+      const auto = ["exposureMode", "whiteBalanceMode"].filter(n => can[n]?.includes("continuous")).map(n => ({ [n]: "continuous" }));
+      tr.applyConstraints({ advanced: [...light(me), ...auto] }).catch(() => {});
+    } catch { /* กล้องปิดไปแล้ว */ }
   }
 
   function push(me, t, f) {
     const d = me.data;
-    d.t.push(t); d.r.push(f.r); d.g.push(f.g); d.b.push(f.b);
+    d.t.push(t); d.r.push(f.r); d.g.push(f.g); d.b.push(f.b); d.k.push(f.k || 0);
   }
   const seconds = d => d.t.length > 1 ? (d.t.at(-1) - d.t[0]) / 1000 : 0;
   function tail(d, sec) {
     const from = d.t.at(-1) - sec * 1000, i = Math.max(0, d.t.findIndex(t => t >= from));
-    return { t: d.t.slice(i), r: d.r.slice(i), g: d.g.slice(i), b: d.b.slice(i) };
+    return { t: d.t.slice(i), r: d.r.slice(i), g: d.g.slice(i), b: d.b.slice(i), k: d.k.slice(i) };
   }
 
   function begin(me, from) {
-    me.data = newData(); me.from = from; me.lost = 0; me.ch = null; me.checks = 0;
+    me.data = newData(); me.from = from; me.lost = 0; me.ch = null; me.shown = me.key = ""; me.same = me.level = 0; me.why = {};
+    $("meter").hidden = !!me.file; meter(0);
     say("runMsg", me.demo ? "ตัวอย่างจากสัญญาณจำลอง" : me.file ? "กำลังอ่านวิดีโอ" : "ค้างนิ้วไว้นิ่ง ๆ");
     say("runTip", me.demo ? "ไม่ใช่ชีพจรของคุณ" : me.file ? "ใช้เวลาเท่าความยาววิดีโอ" : "แตะเบา ๆ พอปิดกล้อง ไม่ต้องกดแรง");
     say("liveBpm", "--");
@@ -154,15 +198,49 @@
       const a = PPG.analyze(tail(me.data, 12));
       if (a.channel) me.ch = a.channel;
       say("liveBpm", a.ok ? String(Math.round(a.bpm)) : "--");
+      if (!me.file) guide(me, SIGNAL.check(tail(me.data, 6)));
     }
     if (me.file || sec < NEED || n % 15) return;
     const res = PPG.analyze(tail(me.data, NEED));
     if (res.ok) return finish(me, tail(me.data, NEED), res);
-    if (sec < MAX) return say("runMsg", "ขออีกนิด สัญญาณยังไม่นิ่ง");
-    explain(res);
+    if (sec < MAX) return say("runMsg", me.level === 3 ? "ดีแล้ว ค้างไว้อีกนิด" : "ขออีกนิด สัญญาณยังไม่นิ่ง");
+    explain(res, me);
   }
 
-  function explain(res) {
+  // ---------- แถบคุณภาพสัญญาณ ----------
+  const TIPS = {
+    good: "ดีแล้ว ค้างท่านี้ไว้",
+    leak: "มีแสงลอดเข้ากล้อง เลื่อนนิ้วให้ปิดเลนส์มิด",
+    move: "ภาพแกว่ง วางมือบนโต๊ะแล้วอยู่นิ่ง ๆ",
+    weak: "คลื่นยังเบา ลองแตะเบาลง ถ้ามือเย็นให้ถูมือก่อน",
+    vague: "ลองขยับนิ้วทีละนิด แล้วค้างไว้เมื่อแถบเต็ม",
+  };
+  function meter(level) {
+    $("meter").dataset.level = level;
+    say("meterText", ["กำลังหาสัญญาณ", "สัญญาณอ่อน", "เกือบชัดแล้ว", "สัญญาณชัด"][level]);
+  }
+  function guide(me, q) {
+    meter(me.level = q.level);
+    if (me.demo || !q.level) return;
+    const key = q.level === 3 ? "good" : q.why || "vague";
+    if (key !== "good") me.why[key] = (me.why[key] || 0) + 1;
+    me.same = key === me.key ? me.same + 1 : 1; me.key = key;
+    if (me.same >= 3 && me.shown !== key) { me.shown = key; say("runTip", TIPS[key]); } // รอให้ซ้ำก่อน ข้อความจะได้ไม่กะพริบ
+  }
+  // สาเหตุที่เจอบ่อยพอระหว่างวัด ถ้าไม่ชัดก็ไม่เดา
+  function mainCause(me) {
+    const all = Object.entries(me?.why || {}), total = all.reduce((s, [, n]) => s + n, 0);
+    const [key, n] = all.filter(([k]) => k !== "vague").sort((a, b) => b[1] - a[1])[0] || [];
+    return n >= 5 && n >= total * .4 ? key : null;
+  }
+
+  function explain(res, me) {
+    const why = {
+      leak: "มีแสงจากข้างนอกลอดเข้ากล้อง เลื่อนนิ้วให้ปิดเลนส์มิด ภาพควรเป็นสีแดงทั้งวง",
+      move: "ภาพแกว่งระหว่างวัด น่าจะเพราะนิ้วขยับ วางมือและมือถือบนโต๊ะแล้วลองใหม่",
+      weak: "คลื่นชีพจรเบามาก อาจเพราะกดแรงไป มือเย็น หรือแสงแฟลชไปไม่ถึงกล้อง ลองแตะเบาลง ถูมือให้อุ่น และวางนิ้วแนวยาวให้แตะแฟลชด้วย",
+    }[mainCause(me)];
+    if (why) return fail("ครั้งนี้วัดไม่ได้", why);
     const tips = {
       flat: "กล้องมองไม่เห็นความเปลี่ยนแปลงของแสง ลองแตะเบาลง หรือเลื่อนนิ้วให้แฟลชส่องผ่าน",
       short: "ได้ภาพนิ้วแตะกล้องสั้นไป ต้องต่อเนื่องอย่างน้อย 10 วินาที",
