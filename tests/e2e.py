@@ -9,7 +9,7 @@ SHOTS = ROOT / "tests/shots"; SHOTS.mkdir(exist_ok=True)
 W, H, FPS = 160, 120, 30
 
 
-def y4m(path, bpm, sec=40, lead=2.0, depth=2.0, lift=None, dim=None, leak=0, shake=0, FPS=FPS):
+def y4m(path, bpm, sec=40, lead=2.0, depth=2.0, lift=None, dim=None, leak=0, shake=0, slow=0, FPS=FPS):
     """bpm=None = ถ่ายห้องเฉย ๆ ไม่มีนิ้ว; lift=(a,b) = ยกนิ้วช่วงนั้น"""
     rng = np.random.default_rng(7)
     gy, gx = np.mgrid[0:H, 0:W]
@@ -24,7 +24,7 @@ def y4m(path, bpm, sec=40, lead=2.0, depth=2.0, lift=None, dim=None, leak=0, sha
                 rgb = np.roll(room, (i % 40) if bpm is None else int(rng.integers(160)), 1)
             else:
                 p = (s * bpm / 60) % 1
-                y = depth * (np.exp(-(((p - .15) / .09) ** 2)) + .35 * np.exp(-(((p - .45) / .12) ** 2))) + 1.5 * np.sin(1.4 * s)
+                y = depth * (np.exp(-(((p - .15) / .09) ** 2)) + .35 * np.exp(-(((p - .45) / .12) ** 2))) + 1.5 * np.sin(1.4 * s) + slow * np.sin(2 * np.pi * .47 * s + np.sin(.6 * s))   # slow = คลื่นช้าจากกล้องปรับแสง
                 rgb = np.stack([(205 - y) * glow, (42 - .4 * y) * glow, (30 - .2 * y) * glow], -1)
             if leak: rgb[:, :int(W * leak)] = 210 + rng.normal(0, 25)      # แสงห้องลอดที่ขอบ วูบวาบ
             if shake: rgb = rgb * (1 + shake * wob[i])                     # นิ้วขยับ
@@ -46,6 +46,7 @@ async def case(name, port, tmp, bpm, **kw):
         await b.size(390, 844)
         await b.open("index.html")
         await asyncio.sleep(.5)
+        await b.js("window.used={main:0,backup:0};for(const [k,f] of [['main','analyze'],['backup','backup']]){const g=PPG[f];PPG[f]=d=>{const r=g(d);if(r.ok&&r.sec>19)used[k]++;return r}};0")   # จดว่าสูตรไหนเป็นคนให้ตัวเลข
         await b.js("document.getElementById('start').click()")
         if bpm is None:
             await asyncio.sleep(12)
@@ -62,7 +63,7 @@ async def case(name, port, tmp, bpm, **kw):
         await asyncio.sleep(.4)
         await b.shot(SHOTS / f"{name}_{end}.png", full=True)
         got = await b.js("document.getElementById('bpm').textContent+' '+document.getElementById('clear').textContent+' / '+failTip.textContent")
-        return name, bpm, f"{end} live={live} result={got}", b.log
+        return name, bpm, f"{end} live={live} result={got} used={await b.js('JSON.stringify(used)')}", b.log
 
 
 REC = """(async()=>{const c=document.createElement('canvas');c.width=320;c.height=240;const x=c.getContext('2d');
@@ -178,8 +179,8 @@ async def main():
                 lock(8831, tmp, True), lock(8851, tmp, False),
                 lens(8711, tmp, "android", ANDROID, 0, [ANDROID[2]], 600), lens(8721, tmp, "android_torch_on_2", ANDROID, 0, [ANDROID[0]], 0),
                 lens(8731, tmp, "iphone", IPHONE, 1, IPHONE[1:], 0), lens(8741, tmp, "samsung_no_torch_info", ANDROID, 0, [], 0),
-                case("slowcam", 8751, tmp, 72, sec=50, FPS=8)]
-        half = {"a": jobs[:8], "b": jobs[8:11], "c": jobs[11:16], "d": jobs[16:]}.get(sys.argv[1] if len(sys.argv) > 1 else "", jobs)   # a / b / c / d = รันทีละส่วน กันเครื่องหนักเกิน
+                case("slowcam", 8751, tmp, 72, sec=50, FPS=8), case("slowwave", 8761, tmp, 84, sec=50, slow=5)]
+        half = {"a": jobs[:8], "b": jobs[8:11], "c": jobs[11:16], "d": jobs[16:], "e": jobs[21:]}.get(sys.argv[1] if len(sys.argv) > 1 else "", jobs)   # a-e = รันทีละส่วน อย่ารันพร้อมกันเกิน 11 จอ ไม่งั้นภาพตกเฟรม
         for j in jobs:
             if j not in half: j.close()
         jobs = half

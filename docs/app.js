@@ -235,8 +235,13 @@
     return { t: d.t.slice(i), r: d.r.slice(i), g: d.g.slice(i), b: d.b.slice(i), k: d.k.slice(i) };
   }
 
+  function slice(d, a, b) {
+    const keep = d.t.map((t, i) => i).filter(i => d.t[i] >= d.t[0] + a * 1000 && d.t[i] < d.t[0] + b * 1000);
+    return Object.fromEntries(Object.entries(d).map(([c, v]) => [c, keep.map(i => v[i])]));
+  }
+
   function begin(me, from) {
-    me.data = newData(); me.from = from; me.lost = 0; me.ch = null; me.shown = me.key = ""; me.same = me.level = 0; me.why = {};
+    me.data = newData(); me.from = from; me.lost = 0; me.ch = null; me.shown = me.key = ""; me.same = me.level = 0; me.why = {}; me.hits = [];
     $("meter").hidden = !!me.file; meter(0);
     say("runMsg", me.demo ? "ตัวอย่างจากสัญญาณจำลอง" : me.file ? "กำลังอ่านวิดีโอ" : "ค้างนิ้วไว้นิ่ง ๆ");
     say("runTip", me.demo ? "ไม่ใช่ชีพจรของคุณ" : me.file ? "ใช้เวลาเท่าความยาววิดีโอ" : "แตะเบา ๆ พอปิดกล้อง ไม่ต้องกดแรง");
@@ -261,10 +266,19 @@
       if (!me.file) guide(me, SIGNAL.check(tail(me.data, 6)));
     }
     if (me.file || sec < NEED || n % 15) return;
-    const res = PPG.analyze(tail(me.data, NEED));
-    if (res.ok) return finish(me, tail(me.data, NEED), res);
+    const last = tail(me.data, NEED), res = PPG.analyze(last);
+    if (res.ok) return finish(me, last, res);
+    const alt = steady(me, last);
+    if (alt) return finish(me, last, alt);
     if (sec < MAX) return say("runMsg", me.level === 3 ? "ดีแล้ว ค้างไว้อีกนิด" : "ขออีกนิด สัญญาณยังไม่นิ่ง");
     explain(res, me);
+  }
+
+  // สูตรหลักยังไม่ยอมให้ตัวเลข จึงถามสูตรสำรอง ต้องได้ค่าใกล้กัน 3 ครั้งติด
+  function steady(me, d) {
+    const r = PPG.backup(d);
+    me.hits = r.ok ? [...me.hits, r.bpm].slice(-3) : [];
+    return me.hits.length === 3 && Math.max(...me.hits) - Math.min(...me.hits) <= 4 ? { ...r, alt: true } : null;
   }
 
   // ---------- แถบคุณภาพสัญญาณ ----------
@@ -356,10 +370,10 @@
   // ---------- ผล ----------
   function finish(me, data, res) {
     const demo = me.demo, beat = PPG.oneBeat(data, res);
-    if (me.stream) { report(me, "วัดได้"); goodCam = camIds[camAt] || goodCam; }
+    if (me.stream) { report(me, res.alt ? "วัดได้ด้วยสูตรสำรอง" : "วัดได้"); goodCam = camIds[camAt] || goodCam; }
     stop();
     say("bpm", String(Math.round(res.bpm)));
-    say("clear", demo ? "ตัวอย่างจากสัญญาณจำลอง ไม่ใช่ชีพจรของคุณ" : "สัญญาณชัด ลองวัดซ้ำอีกครั้ง ถ้าได้ใกล้กันจึงค่อยเชื่อ");
+    say("clear", demo ? "ตัวอย่างจากสัญญาณจำลอง ไม่ใช่ชีพจรของคุณ" : `${res.alt ? "สัญญาณไม่ค่อยชัด แต่คำนวณได้ใกล้กัน 3 ครั้งติด" : "สัญญาณชัด"} ลองวัดซ้ำอีกครั้ง ถ้าได้ใกล้กันจึงค่อยเชื่อ`);
     say("again", demo ? "วัดของจริง" : "วัดอีกครั้งเพื่อเทียบ");
     document.querySelector("fieldset").hidden = demo;
     if (!demo) {
@@ -427,7 +441,12 @@
       if (run !== me) return;
       const d = segs.concat([me.data]).sort((a, b) => seconds(b) - seconds(a))[0];
       const res = seconds(d) < 10 ? { ok: false, reason: "short" } : PPG.analyze(tail(d, MAX));
-      res.ok ? finish(me, tail(d, MAX), res) : explain(res);
+      if (res.ok) return finish(me, tail(d, MAX), res);
+      for (let e = NEED; res.reason !== "short" && e <= seconds(d); e++) { // ไล่ดูทีละวินาทีแบบเดียวกับวัดสด
+        const w = slice(d, e - NEED, e), alt = steady(me, w);
+        if (alt) return finish(me, w, alt);
+      }
+      explain(res);
     };
     video.onended = done;
     video.onerror = () => run === me && fail("เปิดวิดีโอนี้ไม่ได้", "ลองเลือกไฟล์ MP4 หรือถ่ายใหม่ด้วยแอปกล้องของเครื่อง");
