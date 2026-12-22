@@ -46,6 +46,7 @@ body:not([data-view=run]) #ring{visibility:hidden}
 [data-view=done] main{padding-top:36px}
 .btns{display:grid;gap:10px;margin-top:6px}
 button{font:inherit;font-weight:600;min-height:54px;padding:10px 22px;border-radius:27px;border:2px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+.btn{display:grid;place-content:center;font-weight:600;min-height:54px;padding:10px 22px;border-radius:27px;border:2px solid var(--line);text-decoration:none}
 button.main{background:var(--btn);border-color:var(--btn);color:var(--btn-ink)}
 button:active{transform:scale(.98)}
 :focus-visible{outline:3px solid var(--ink);outline-offset:3px}
@@ -77,6 +78,8 @@ fieldset input:focus-visible+span{outline:3px solid var(--btn);outline-offset:2p
 #rows{list-style:none;margin:14px 0 10px;display:grid;gap:10px}
 #rows li{display:grid;grid-template-columns:7.2em minmax(0,1fr);align-items:center;gap:12px}
 #rows i{display:block;background:var(--btn);color:var(--btn-ink);border-radius:8px;padding:7px 12px;font-style:normal;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+#diag{max-width:700px;margin:auto;padding:0 20px 36px}#diag summary{cursor:pointer;padding:10px 0;font-weight:600}
+#diagText{white-space:pre-wrap;overflow-wrap:anywhere;font:400 15px/1.6 Anuphan,"Noto Sans Thai",Thonburi,sans-serif;margin:10px 0 14px}
 #about{background:var(--band);padding:44px max(20px,calc(50vw - 540px));display:grid;gap:30px}
 #about p{margin-top:8px;max-width:62ch}
 

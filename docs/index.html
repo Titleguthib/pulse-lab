@@ -87,7 +87,7 @@
     <div class="view" data-for="fail">
       <h1 id="failMsg">ครั้งนี้วัดไม่ได้</h1>
       <p id="failTip"></p>
-      <div class="btns"><button id="retry" class="main">ลองใหม่</button><button class="stop">กลับหน้าแรก</button></div>
+      <div class="btns"><button id="retry" class="main">ลองใหม่</button><a id="outside" class="btn" href="?openExternalBrowser=1" hidden>เปิดนอกแอป LINE</a><button class="stop">กลับหน้าแรก</button></div>
     </div>
   </section>
 </main>
@@ -97,6 +97,13 @@
   <ol id="rows"></ol>
   <p class="note">รายการนี้หายไปเมื่อปิดหน้าเว็บ</p>
 </section>
+
+<details id="diag" hidden>
+  <summary>ข้อมูลเครื่องนี้ ไว้ส่งให้ผู้พัฒนา</summary>
+  <p class="note">อยู่ในเครื่องคุณเท่านั้น จนกว่าคุณจะคัดลอกไปส่งเอง ไม่มีตัวเลขชีพจร</p>
+  <pre id="diagText"></pre>
+  <button id="copy">คัดลอก</button>
+</details>
 
 <section id="about">
   <div>

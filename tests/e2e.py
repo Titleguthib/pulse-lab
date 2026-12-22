@@ -1,5 +1,5 @@
 """ทดสอบเว็บจริงทั้งเส้นทาง: วิดีโอนิ้วจำลอง -> กล้องปลอมของ Chrome -> กดปุ่ม -> อ่านผลบนจอ"""
-import asyncio, sys, tempfile
+import asyncio, json, sys, tempfile
 from pathlib import Path
 import numpy as np
 sys.path.insert(0, str(Path(__file__).parent))
@@ -9,7 +9,7 @@ SHOTS = ROOT / "tests/shots"; SHOTS.mkdir(exist_ok=True)
 W, H, FPS = 160, 120, 30
 
 
-def y4m(path, bpm, sec=40, lead=2.0, depth=2.0, lift=None, dim=None, leak=0, shake=0):
+def y4m(path, bpm, sec=40, lead=2.0, depth=2.0, lift=None, dim=None, leak=0, shake=0, FPS=FPS):
     """bpm=None = ถ่ายห้องเฉย ๆ ไม่มีนิ้ว; lift=(a,b) = ยกนิ้วช่วงนั้น"""
     rng = np.random.default_rng(7)
     gy, gx = np.mgrid[0:H, 0:W]
@@ -132,6 +132,32 @@ P.applyConstraints=function(c){const j=JSON.stringify(c.advanced);lit.push(j);da
 const C=CanvasRenderingContext2D.prototype,d=C.getImageData;C.getImageData=function(...a){const o=d.apply(this,a);if(dark)for(let i=0;i<o.data.length;i++)if(i%4<3)o.data[i]*=.5;return o};0"""
 
 
+# จำลองมือถือหลายเลนส์: รายชื่อเลนส์ เลนส์ที่เบราว์เซอร์เปิดให้ตอนแรก เลนส์ที่มีแฟลช และเวลาที่กว่าเครื่องจะบอกว่ามีแฟลช
+LENS = """const M=navigator.mediaDevices,u=M.getUserMedia.bind(M),P=MediaStreamTrack.prototype,L=LABELS;window.asked=[];window.lit=0;let cur,at;
+M.enumerateDevices=async()=>L.map(l=>({kind:`videoinput`,label:l,deviceId:l}));
+M.getUserMedia=c=>{cur=c.video.deviceId?.exact||FIRST;at=performance.now();asked.push(cur);return u({video:true})};
+P.getSettings=()=>({deviceId:cur,width:640,height:480});P.getCapabilities=()=>TORCHES.includes(cur)&&performance.now()-at>DELAY?{torch:true}:{};
+P.applyConstraints=c=>{if(JSON.stringify(c).includes(`torch`))lit++;return Promise.resolve()};0"""
+ANDROID = ["camera2 2, facing back", "camera2 1, facing front", "camera2 0, facing back", "camera2 3, facing back"]
+IPHONE = ["Front Camera", "Back Triple Camera", "Back Dual Wide Camera", "Back Ultra Wide Camera", "Back Camera", "Back Telephoto Camera"]
+
+
+async def lens(port, tmp, name, labels, first, torches, delay):
+    p = Path(tmp) / f"lens{port}.y4m"
+    await asyncio.to_thread(y4m, p, 72, lead=0)
+    cam = ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", f"--use-file-for-fake-video-capture={p}"]
+    async with Browser(port, cam) as b:
+        await b.size(390, 844); await b.open("index.html")
+        await b.js(LENS.replace("LABELS", json.dumps(labels)).replace("FIRST", json.dumps(labels[first])).replace("TORCHES", json.dumps(torches)).replace("DELAY", str(delay)))
+        await b.js("document.getElementById('start').click()")
+        end = await b.until("['done','fail'].includes(document.body.dataset.view)&&document.body.dataset.view", 60)
+        one = await b.js("asked.join(' > ')+' lit='+lit+' bpm='+bpm.textContent")
+        await b.js("asked.length=0;document.getElementById('again').click()"); await asyncio.sleep(3)
+        two = await b.js("asked.join(' > ')")
+        await b.js("document.querySelector('#diag').open=true"); await b.shot(SHOTS / f"lens_{name}.png", full=True)
+        return "lens " + name, 72, f"{end} {one} | again: {two} | " + (await b.js("diagText.textContent")).replace("\n", " ; "), b.log
+
+
 async def lock(port, tmp, good):
     p = Path(tmp) / f"lock{port}.y4m"
     await asyncio.to_thread(y4m, p, 72, lead=0)
@@ -149,8 +175,11 @@ async def main():
                 case("weak", 8941, tmp, 66, depth=.6), case("lift", 8951, tmp, 88, lift=(9, 11)), case("nofinger", 8961, tmp, None), video(8971, 71), looks(8981),
                 far_flash(8861, tmp, True), far_flash(8871, tmp, True, 2), far_flash(8881, tmp, False),
                 case("press", 8801, tmp, 72, sec=50, depth=.03), case("leak", 8811, tmp, 72, sec=50, leak=.24), case("shake", 8821, tmp, 72, sec=50, shake=.12),
-                lock(8831, tmp, True), lock(8851, tmp, False)]
-        half = {"a": jobs[:8], "b": jobs[8:11], "c": jobs[11:]}.get(sys.argv[1] if len(sys.argv) > 1 else "", jobs)   # a / b / c = รันทีละส่วน กันเครื่องหนักเกิน
+                lock(8831, tmp, True), lock(8851, tmp, False),
+                lens(8711, tmp, "android", ANDROID, 0, [ANDROID[2]], 600), lens(8721, tmp, "android_torch_on_2", ANDROID, 0, [ANDROID[0]], 0),
+                lens(8731, tmp, "iphone", IPHONE, 1, IPHONE[1:], 0), lens(8741, tmp, "samsung_no_torch_info", ANDROID, 0, [], 0),
+                case("slowcam", 8751, tmp, 72, sec=50, FPS=8)]
+        half = {"a": jobs[:8], "b": jobs[8:11], "c": jobs[11:16], "d": jobs[16:]}.get(sys.argv[1] if len(sys.argv) > 1 else "", jobs)   # a / b / c / d = รันทีละส่วน กันเครื่องหนักเกิน
         for j in jobs:
             if j not in half: j.close()
         jobs = half

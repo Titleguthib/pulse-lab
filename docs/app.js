@@ -10,6 +10,7 @@
   let run = null;            // รอบที่กำลังวัด
   const results = [];        // เก็บในหน่วยความจำเท่านั้น
   let camIds = [], camAt = -1;
+  let info = {};             // ข้อมูลเครื่องของรอบล่าสุด แสดงให้ผู้ใช้คัดลอกเอง ไม่ส่งออก
 
   const view = v => { body.dataset.view = v; $("live").hidden = v !== "run"; if (v === "home") $("arc").style.strokeDasharray = "0 100"; };
   const say = (id, t) => { if ($(id).textContent !== t) $(id).textContent = t; };
@@ -53,42 +54,100 @@
     run = null;
   }
   const home = () => { stop(); view("home"); };
-  function fail(msg, tip) { stop(); say("failMsg", msg); say("failTip", tip); view("fail"); }
+  function fail(msg, tip) { if (run && !run.file && !run.demo) report(run, tip); stop(); say("failMsg", msg); say("failTip", tip); view("fail"); }
 
-  async function start(deviceId) {
-    stop();
-    const me = run = { data: newData(), since: 0, lost: 0, t0: performance.now() };
-    say("placeMsg", "วางนิ้วปิดกล้องกับแฟลช");
-    say("placeTip", "ภาพในวงกลมควรกลายเป็นสีแดงทั้งวง");
-    $("force").hidden = $("swap").hidden = true;
-    view("place");
-    let stream;
-    try {
-      if (!navigator.mediaDevices?.getUserMedia) throw { name: "Unsupported" };
-      const size = { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } };
-      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: deviceId ? { ...size, deviceId: { exact: deviceId } } : { ...size, facingMode: { ideal: "environment" } } });
-    } catch (e) {
-      if (run !== me) return;
-      if (e.name === "NotFoundError") return fail("ไม่พบกล้อง", "เปิดหน้านี้บนมือถือ หรือเลือกวิดีโอนิ้วแตะกล้องที่ถ่ายไว้จากหน้าแรก");
-      if (e.name === "NotReadableError") return fail("แอปอื่นกำลังใช้กล้องอยู่", "ปิดแอปนั้นแล้วกดลองใหม่");
-      return fail("เปิดกล้องไม่ได้", "เปิดลิงก์นี้ใน Chrome หรือ Safari แล้วกดอนุญาตให้ใช้กล้อง ถ้ายังไม่ได้ ให้ถ่ายวิดีโอนิ้วแตะกล้องพร้อมเปิดแฟลช 25 วินาที แล้วเลือกวิดีโอจากหน้าแรก");
-    }
-    if (run !== me) return stream.getTracks().forEach(t => t.stop());
+  // ---------- เลือกเลนส์และเปิดแฟลช ----------
+  const CLOSED = "เปิดลิงก์นี้ใน Chrome หรือ Safari แล้วกดอนุญาตให้ใช้กล้อง ถ้ายังไม่ได้ ให้ถ่ายวิดีโอนิ้วแตะกล้องพร้อมเปิดแฟลช 25 วินาที แล้วเลือกวิดีโอจากหน้าแรก";
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  let goodCam = null; // เลนส์ที่เลือกไว้แล้วในรอบนี้ ครั้งต่อไปไม่ต้องหาใหม่
+
+  async function open(me, id) {
+    me.stream?.getTracks().forEach(t => t.stop()); // มือถือหลายรุ่นเปิดสองเลนส์พร้อมกันไม่ได้
+    if (!navigator.mediaDevices?.getUserMedia) throw { name: "Unsupported" };
+    const size = { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } };
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: id ? { ...size, deviceId: { exact: id } } : { ...size, facingMode: { ideal: "environment" } } });
+    if (run !== me) { stream.getTracks().forEach(t => t.stop()); throw { name: "Stopped" }; }
     me.stream = stream;
     video.srcObject = stream;
     await video.play().catch(() => {});
-    const track = stream.getVideoTracks()[0];
+    return stream.getVideoTracks()[0];
+  }
+
+  // เบราว์เซอร์อาจเปิดเลนส์มุมกว้างหรือเลนส์รวมที่สลับเองเมื่อมีของมาใกล้ จึงเรียงให้เลนส์หลักมาก่อน
+  // Android: "camera2 0, facing back" เลขน้อยสุดมักเป็นเลนส์หลัก; iPhone: "Back Camera" ชื่อสั้นสุดคือเลนส์เดี่ยวปกติ
+  async function listCams() {
+    const all = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput");
+    return all.map(d => {
+      let face = [];
+      try { face = d.getCapabilities?.().facingMode || []; } catch { /* บางเบราว์เซอร์ไม่บอก */ }
+      const label = d.label || "", front = face.includes("user") || /front|user|หน้า/i.test(label), n = /camera2?\s*(\d+)/i.exec(label);
+      const back = !front && (face.includes("environment") || /back|rear|environment|หลัง/i.test(label));
+      const odd = /ultra|tele|triple|dual|macro|depth|อัลตร้า|เทเล|มาโคร/i.test(label);
+      return { id: d.deviceId, label, front, back, rank: (odd ? 1000 : 0) + (n ? +n[1] : label.length) };
+    });
+  }
+
+  // บางเครื่องบอกว่ามีแฟลชหลังเปิดกล้องไปแล้วครู่หนึ่ง ถามครั้งเดียวจะพลาด
+  async function hasTorch(track) {
+    for (let i = 0; i < 12; i++) {
+      try { if (track.getCapabilities?.().torch) return true; } catch { return false; }
+      if (!track.getCapabilities) return false;
+      await wait(100);
+    }
+    return false;
+  }
+
+  async function pickLens(me, track) {
+    const backs = me.cams.filter(c => c.back).sort((p, q) => p.rank - q.rank);
+    if (backs.length < 2) return track;
+    const here = track.getSettings?.().deviceId;
+    let at = here;
+    for (const c of backs.slice(0, 3)) {
+      if (c.id !== at) { try { track = await open(me, c.id); at = c.id; } catch (e) { if (e.name === "Stopped") throw e; at = null; continue; } }
+      if (await hasTorch(track)) { goodCam = c.id; return track; }
+      if (run !== me) throw { name: "Stopped" };
+    }
+    goodCam = backs[0].id;
+    if (at !== backs[0].id) track = await open(me, backs[0].id).catch(e => { if (e.name === "Stopped") throw e; return open(me, here); });
+    return track;
+  }
+
+  async function start(deviceId) {
+    stop();
+    const me = run = { data: newData(), since: 0, lost: 0 };
+    say("placeMsg", "กำลังเปิดกล้องและแฟลช");
+    say("placeTip", "ถ้ามือถือถามเรื่องกล้อง ให้กดอนุญาต");
+    $("force").hidden = $("swap").hidden = $("outside").hidden = true;
+    view("place");
+    info = { result: "กำลังวัด" };
+    const known = goodCam;
+    let track;
     try {
-      if (track.getCapabilities?.().torch) { await track.applyConstraints({ advanced: [{ torch: true }] }); me.torch = true; }
-    } catch { /* เครื่องนี้เปิดไฟผ่านเว็บไม่ได้ */ }
+      track = await open(me, deviceId || known);
+      me.cams = await listCams().catch(() => []);
+      if (!deviceId && !known) track = await pickLens(me, track);
+    } catch (e) {
+      if (run !== me) return;
+      if (known && !deviceId) { goodCam = null; return start(); }
+      info.result = `เปิดกล้องไม่ได้ (${e.name})`;
+      if (e.name === "NotFoundError") return fail("ไม่พบกล้อง", "เปิดหน้านี้บนมือถือ หรือเลือกวิดีโอนิ้วแตะกล้องที่ถ่ายไว้จากหน้าแรก");
+      if (e.name === "NotReadableError") return fail("แอปอื่นกำลังใช้กล้องอยู่", "ปิดแอปนั้นแล้วกดลองใหม่");
+      $("outside").hidden = !/\bLine\//.test(navigator.userAgent); // ลิงก์ที่เปิดจากแชต LINE
+      return fail("เปิดกล้องไม่ได้", CLOSED);
+    }
+    me.torch = await hasTorch(track);
     if (run !== me) return;
-    me.tip = me.torch ? $("placeTip").textContent : "เครื่องนี้เปิดแฟลชผ่านเว็บไม่ได้ ให้หันกล้องเข้าหาแสงสว่าง แล้ววางนิ้วปิดกล้อง";
-    say("placeTip", me.tip);
-    try {
-      camIds = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput" && !/front|user|หน้า/i.test(d.label)).map(d => d.deviceId);
-      camAt = camIds.indexOf(track.getSettings().deviceId);
-      if (run === me) $("swap").hidden = camIds.length < 2;
-    } catch { /* ไม่มีรายชื่อกล้อง */ }
+    // บางเครื่องไม่บอกว่ามีแฟลชทั้งที่มี จึงลองสั่งเปิดเสมอ
+    try { await track.applyConstraints({ advanced: [{ torch: true }] }); me.blind = !me.torch; } catch { me.torch = false; }
+    if (run !== me) return;
+    const now = track.getSettings?.() || {};
+    camIds = me.cams.filter(c => !c.front).map(c => c.id);
+    camAt = camIds.indexOf(now.deviceId);
+    $("swap").hidden = camIds.length < 2;
+    Object.assign(info, { cams: me.cams.map(c => c.label + (c.id === now.deviceId ? " (ใช้ตัวนี้)" : "")), torch: me.torch ? "สั่งเปิดได้" : "เครื่องไม่บอกว่ามี ลองสั่งแล้ว", size: `${now.width}×${now.height}` });
+    me.tip = me.torch ? "ภาพในวงกลมควรกลายเป็นสีแดงทั้งวง" : "ถ้าแฟลชไม่ติด ให้หันกล้องเข้าหาแสงสว่าง แล้ววางนิ้วปิดกล้อง";
+    say("placeMsg", "วางนิ้วปิดกล้องกับแฟลช"); say("placeTip", me.tip);
+    me.t0 = performance.now();
     eachFrame(me, (t, f) => onFrame(me, t, f));
   }
 
@@ -100,7 +159,8 @@
         if (performance.now() - me.t0 > 8000) $("force").hidden = false;
         me.dim = f.dim ? me.dim || t : 0;
         const far = me.torch && me.dim && t - me.dim > 1200; // ไฟติดแล้วแต่ภาพยังมืด = แฟลชอยู่ห่างกล้อง หรือนิ้วไม่ได้แตะแฟลช
-        say("placeTip", far ? `วางนิ้วแนวยาวให้แตะทั้งกล้องและแฟลช${$("swap").hidden ? "" : " หรือกดเปลี่ยนกล้อง"}` : me.tip);
+        const lost = !f.dim && !f.part && performance.now() - me.t0 > 6000; // เห็นห้องอยู่ = นิ้วปิดเลนส์ผิดตัว
+        say("placeTip", lost ? "มือถือหลายเลนส์ใช้แค่เลนส์เดียว ลองเลื่อนนิ้วไปทีละเลนส์จนภาพเป็นสีแดง" : far ? `วางนิ้วแนวยาวให้แตะทั้งกล้องและแฟลช${$("swap").hidden ? "" : " หรือกดเปลี่ยนกล้อง"}` : me.tip);
         if (far) say("placeMsg", "แสงแฟลชยังไปไม่ถึงกล้อง");
         else if (f.dark && !me.torch) say("placeMsg", "มืดไป หาที่สว่างกว่านี้");
         else if (me.forced) say("placeMsg", "ยังไม่เห็นนิ้วบนกล้อง ลองเลื่อนนิ้ว");
@@ -134,7 +194,7 @@
 
   // ---------- ล็อกความสว่างกล้อง ----------
   // กล้องที่ปรับแสงเองอาจไล่ตามชีพจรจนคลื่นเล็กลง จึงขอให้ค้างค่าเดิมไว้ระหว่างวัด เครื่องที่สั่งไม่ได้ก็วัดแบบเดิม
-  const light = me => me.torch ? [{ torch: true }] : []; // คำสั่งใหม่ทับของเก่าทั้งหมด จึงต้องสั่งเปิดไฟซ้ำทุกครั้ง
+  const light = me => me.torch || me.blind ? [{ torch: true }] : []; // คำสั่งใหม่ทับของเก่าทั้งหมด จึงต้องสั่งเปิดไฟซ้ำทุกครั้ง
   async function lock(me, f) {
     me.lock = "wait"; me.before = f.r + f.g + f.b;
     let ok = false;
@@ -235,6 +295,7 @@
   }
 
   function explain(res, me) {
+    if (me?.stream && res.reason === "short") return fail("ครั้งนี้วัดไม่ได้", "กล้องส่งภาพมาช้าเกินไป ปิดแอปอื่น ปิดโหมดประหยัดแบตเตอรี่ แล้วลองใหม่");
     const why = {
       leak: "มีแสงจากข้างนอกลอดเข้ากล้อง เลื่อนนิ้วให้ปิดเลนส์มิด ภาพควรเป็นสีแดงทั้งวง",
       move: "ภาพแกว่งระหว่างวัด น่าจะเพราะนิ้วขยับ วางมือและมือถือบนโต๊ะแล้วลองใหม่",
@@ -248,6 +309,29 @@
     };
     fail("ครั้งนี้วัดไม่ได้", tips[res.reason] || "สัญญาณไม่ชัดพอ จึงไม่แสดงตัวเลข ลองวางมือบนโต๊ะ แตะเบาลง และอุ่นมือถ้ามือเย็น ถ้าแฟลชอยู่ห่างกล้อง ให้วางนิ้วแนวยาวแตะทั้งสองจุด");
   }
+
+  // ---------- ข้อมูลเครื่อง ----------
+  // ไม่มีตัวเลขชีพจรในนี้ ผู้ใช้เห็นข้อความทั้งหมดก่อนคัดลอก
+  async function report(me, result) {
+    const d = me.data, sec = seconds(d), q = d.t.length > 1 ? SIGNAL.check(tail(d, 6)) : null, i = info;
+    const lens = d.t.length ? ["r", "g", "b"].map(c => Math.round(d[c].at(-1))).join("/") : "-";
+    const lock = !me.lock ? (me.noLock ? "ใช้ไม่ได้" : "ยังไม่ได้ลอง") : "ล็อกแล้ว";
+    let model = "";
+    try { const h = await navigator.userAgentData?.getHighEntropyValues(["model", "platformVersion"]); if (h) model = `${h.model} ${h.platform} ${h.platformVersion}`; } catch { /* เบราว์เซอร์ไม่บอก */ }
+    say("diagText", [
+      `รุ่น: ${model || "เบราว์เซอร์ไม่บอก พิมพ์เพิ่มเอง"}`, `เบราว์เซอร์: ${navigator.userAgent}`,
+      `กล้อง: ${(i.cams || []).join(" | ") || "-"}`, `แฟลช: ${i.torch || "-"}`, `ล็อกแสง: ${lock}`,
+      `ภาพ: ${i.size || "-"} ${sec > 1 ? (d.t.length / sec).toFixed(1) : "-"} เฟรม/วินาที`,
+      `สัญญาณ: ${q ? `${q.level} ขีด คลื่น ${(q.size * 100 || 0).toFixed(2)}% แกว่ง ${(q.move * 100 || 0).toFixed(1)}% แสงลอด ${(q.leak * 100 || 0).toFixed(1)}%` : "-"} สี ${lens}`,
+      `ผล: ${i.result === "กำลังวัด" ? result : i.result}`,
+    ].join("\n"));
+    $("diag").hidden = false;
+  }
+  $("copy").onclick = async () => {
+    try { await navigator.clipboard.writeText($("diagText").textContent); say("copy", "คัดลอกแล้ว"); }
+    catch { getSelection().selectAllChildren($("diagText")); say("copy", "เลือกข้อความไว้แล้ว กดคัดลอกเอง"); }
+    setTimeout(() => say("copy", "คัดลอก"), 3000);
+  };
 
   // ---------- คลื่นสด ----------
   const wave = $("wave"), wctx = wave.getContext("2d");
@@ -272,6 +356,7 @@
   // ---------- ผล ----------
   function finish(me, data, res) {
     const demo = me.demo, beat = PPG.oneBeat(data, res);
+    if (me.stream) { report(me, "วัดได้"); goodCam = camIds[camAt] || goodCam; }
     stop();
     say("bpm", String(Math.round(res.bpm)));
     say("clear", demo ? "ตัวอย่างจากสัญญาณจำลอง ไม่ใช่ชีพจรของคุณ" : "สัญญาณชัด ลองวัดซ้ำอีกครั้ง ถ้าได้ใกล้กันจึงค่อยเชื่อ");
