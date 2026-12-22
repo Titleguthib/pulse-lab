@@ -14,6 +14,9 @@
     shapeMin: 0.75,    // แต่ละจังหวะต้องหน้าตาคล้ายกัน
     agreeMax: 0.08,    // สองวิธีต้องได้ค่าใกล้กัน
     spreadMax: 0.2,    // ชีพจรระหว่างหน้าต่างต่างกันได้ไม่เกินนี้
+    pick: 0.7,         // ยอดแรกที่สูงถึงสัดส่วนนี้ของยอดสูงสุด = หนึ่งจังหวะ
+    even: true,        // ปรับความสูงคลื่นให้เท่ากันก่อนวัดจังหวะ
+    showMin: 0.7,      // คะแนนรวมขั้นต่ำที่ยอมให้แสดงตัวเลข
     okShare: 0.5,      // สัดส่วนหน้าต่างที่ต้องผ่าน
   };
 
@@ -92,7 +95,7 @@
     for (let k = lo; k <= hi; k++) if (r[k] > r[k - 1] && r[k] >= r[k + 1]) pk.push(k);
     if (!pk.length) return null;
     const best = Math.max(...pk.map(k => r[k]));
-    const k = pk.find(k => r[k] >= 0.85 * best); // จังหวะที่สั้นที่สุดที่ยังทับกันดี กันนับสองจังหวะเป็นหนึ่ง
+    const k = pk.find(k => r[k] >= CFG.pick * best); // จังหวะที่สั้นที่สุดที่ยังทับกันดี กันนับสองจังหวะเป็นหนึ่ง
     const d = r[k - 1] - 2 * r[k] + r[k + 1];
     return { lag: k + (d ? (0.5 * (r[k - 1] - r[k + 1])) / d : 0), r: r[k] };
   }
@@ -137,7 +140,20 @@
     return s / (Math.sqrt(p * q) || 1);
   }
 
+  // จังหวะเดียวที่กระตุกแรงจะกลบจังหวะอื่น จึงปรับแต่ละช่วงให้สูงพอ ๆ กัน
+  function evenOut(x, fs) {
+    const h = Math.round(fs * 0.75), c = new Float64Array(x.length + 1), out = new Float64Array(x.length);
+    for (let i = 0; i < x.length; i++) c[i + 1] = c[i] + x[i] * x[i];
+    const floor = 0.15 * Math.sqrt(c[x.length] / x.length);
+    for (let i = 0; i < x.length; i++) {
+      const a = Math.max(0, i - h), b = Math.min(x.length, i + h + 1);
+      out[i] = x[i] / Math.max(floor, Math.sqrt((c[b] - c[a]) / (b - a)) || 1);
+    }
+    return out;
+  }
+
   function windowRate(x, fs) {
+    if (CFG.even) x = evenOut(x, fs);
     const bad = { ok: false, bpm: null, score: 0 };
     const ac = acfPeriod(x, fs);
     if (!ac) return bad;
@@ -176,10 +192,11 @@
     if (!best) return { ok: false, bpm: null, reason: "flat", sec };
     const out = { ok: false, bpm: null, channel: best.ch, score: best.score, wave: best.wave, fs: CFG.fs, sec };
     if (best.ok.length < Math.max(1, CFG.okShare * best.wins.length)) return { ...out, reason: "noisy" };
+    if (best.score < CFG.showMin) return { ...out, reason: "noisy" };
     const bpms = best.ok.map(v => v.bpm), bpm = mean(bpms), md = median(bpms);
     if ((Math.max(...bpms) - Math.min(...bpms)) / md > CFG.spreadMax) return { ...out, reason: "unstable" };
     if (bpm < CFG.minBpm || bpm > CFG.maxBpm) return { ...out, reason: "range" };
-    return { ...out, ok: true, bpm, level: best.score >= 0.7 && best.ok.length === best.wins.length ? "clear" : "fair" };
+    return { ...out, ok: true, bpm };
   }
 
   // รูปคลื่นหนึ่งจังหวะเฉลี่ย สำหรับหน้าอธิบาย
