@@ -3,13 +3,22 @@
 <head>
 <meta charset="utf-8">
 <title>ชีพจรจากกล้อง</title>
-<meta name="claude:search" content="หน้าเว็บภาษาไทยที่วัดชีพจรจากปลายนิ้วบนกล้องหลังของมือถือ ผู้ใช้แตะนิ้วค้าง 20 วินาที เห็นคลื่นชีพจรสด อัตราต่อนาที และรูปคลื่นหนึ่งจังหวะพร้อมคำอธิบาย ใช้เพื่อเรียนรู้ ไม่ใช่วินิจฉัย หน้าตาเป็นวงกลมสีแดงขนาดใหญ่ รู้จักในชื่อ PPG หรือเครื่องวัดหัวใจด้วยกล้อง">
+<meta name="description" content="วางปลายนิ้วบนกล้องหลังของมือถือ 20 วินาที แล้วดูคลื่นชีพจรของตัวเอง ใช้เพื่อเรียนรู้ ภาพไม่ออกจากเครื่อง">
+<meta property="og:title" content="ดูชีพจรตัวเองผ่านกล้องมือถือ">
+<meta property="og:description" content="วางปลายนิ้วบนกล้อง 20 วินาที ใช้เพื่อเรียนรู้ ภาพไม่ออกจากเครื่อง">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://titleguthib.github.io/pulse-lab/share.png">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#1d070d" media="(prefers-color-scheme:dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=4">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='16' fill='%23e3203f'/%3E%3Cpath d='M4 18h6l3-9 5 15 3-6h7' fill='none' stroke='%23fff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 </head>
 <body data-view="home">
+<nav aria-label="ห้องทดลอง"><a href="./" aria-current="page">วัดชีพจร</a><a href="waves/">คลื่นจำลอง</a><a href="hand/">มือหุ่นยนต์</a><a href="file/">เปิดไฟล์</a></nav>
 
 <main>
   <section id="stage" aria-label="พื้นที่วัด">
@@ -44,12 +53,26 @@
       <p>วางปลายนิ้วชี้ให้ปิดกล้องหลังและแฟลช แล้วค้างไว้ 20 วินาที</p>
       <div class="btns">
         <button id="start" class="main">เริ่มวัด</button>
-        <button id="demo">ดูตัวอย่างก่อน</button>
+        <div class="pair"><button id="demo">ดูตัวอย่างก่อน</button><button id="cmp">เทียบเครื่องวัด</button></div>
       </div>
       <label class="link" for="file">หรือเลือกวิดีโอนิ้วแตะกล้องที่ถ่ายไว้</label>
       <input id="file" type="file" accept="video/*">
       <p class="note">ภาพประมวลผลในเครื่องนี้ ไม่ถูกบันทึกหรือส่งออก</p>
     </div>
+
+    <div class="view" data-for="cmp">
+      <h1>เทียบกับเครื่องวัดของคุณ</h1>
+      <p>หนีบเครื่องวัดที่มืออีกข้างแล้วรอให้ตัวเลขนิ่ง หรือเตรียมคลำชีพจรที่ข้อมือ เมื่อกล้องวัดเสร็จ เว็บจะให้ใส่ค่าจากเครื่องก่อนแล้วจึงเฉลย คุณจะได้ไม่เผลอเลือกค่าที่ตรงกัน</p>
+      <div class="btns"><button id="cmpGo" class="main">เริ่มวัด</button><button class="stop">กลับหน้าแรก</button></div>
+    </div>
+
+    <form class="view" data-for="ref" id="refForm" novalidate>
+      <h1>เครื่องวัดขึ้นเท่าไร</h1>
+      <p>กล้องวัดเสร็จแล้ว ใส่ค่าจากเครื่องตอนนี้ก่อนดูเฉลย</p>
+      <label class="num"><input id="ref" type="number" inputmode="numeric" min="25" max="240" step="1" aria-label="ค่าจากเครื่องวัด ครั้งต่อนาที"><span>ครั้ง/นาที</span></label>
+      <p id="refErr" role="alert"></p>
+      <div class="btns"><button class="main">ดูเฉลย</button><button type="button" id="tap">ไม่มีเครื่อง แตะตรงนี้ตามชีพจรที่ข้อมือ</button><button type="button" id="skip">ข้ามคู่นี้</button></div>
+    </form>
 
     <div class="view" data-for="place">
       <h1 id="placeMsg" aria-live="polite">วางนิ้วปิดกล้องกับแฟลช</h1>
@@ -98,6 +121,14 @@
   <p class="note">รายการนี้หายไปเมื่อปิดหน้าเว็บ</p>
 </section>
 
+<section id="pairs" hidden>
+  <h2>เทียบกับเครื่องวัด</h2>
+  <p id="pairSum"></p>
+  <div class="scroll"><table><thead><tr><th>คู่ที่</th><th>กล้อง</th><th>เครื่องวัด</th><th>ต่างกัน</th></tr></thead><tbody id="pairRows"></tbody></table></div>
+  <button id="save">บันทึกเป็นไฟล์ CSV</button>
+  <p class="note">ไฟล์มีแค่เวลา กิจกรรม และตัวเลข ไม่มีชื่อ เก็บลงเครื่องนี้เท่านั้น ตารางหายไปเมื่อปิดหน้าเว็บ</p>
+</section>
+
 <details id="diag" hidden>
   <summary>ข้อมูลเครื่องนี้ ไว้ส่งให้ผู้พัฒนา</summary>
   <p class="note">อยู่ในเครื่องคุณเท่านั้น จนกว่าคุณจะคัดลอกไปส่งเอง ไม่มีตัวเลขชีพจร</p>
@@ -121,8 +152,8 @@
   </div>
 </section>
 
-<script src="ppg.js?v=3"></script>
-<script src="quality.js?v=3"></script>
-<script src="app.js?v=3"></script>
+<script src="ppg.js?v=4"></script>
+<script src="quality.js?v=4"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>

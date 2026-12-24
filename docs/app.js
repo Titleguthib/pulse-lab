@@ -1,5 +1,5 @@
 // หน้าจอและกล้อง ส่วนการคำนวณอยู่ใน ppg.js
-{
+(() => {
   "use strict";
   const $ = id => document.getElementById(id), body = document.body, video = $("cam");
   const NEED = 20, MAX = 40, SETTLE = 1000, TYPICAL_ERR = 5;
@@ -10,6 +10,8 @@
   let run = null;            // รอบที่กำลังวัด
   const results = [];        // เก็บในหน่วยความจำเท่านั้น
   let camIds = [], camAt = -1;
+  let compare = false, pending = null; // โหมดเทียบเครื่องวัด: ซ่อนผลไว้จนกว่าจะใส่ค่าจากเครื่อง
+  const pairs = [];          // คู่ที่เทียบแล้ว เก็บในหน่วยความจำเท่านั้น
   let info = {};             // ข้อมูลเครื่องของรอบล่าสุด แสดงให้ผู้ใช้คัดลอกเอง ไม่ส่งออก
 
   const view = v => { body.dataset.view = v; $("live").hidden = v !== "run"; if (v === "home") $("arc").style.strokeDasharray = "0 100"; };
@@ -48,13 +50,16 @@
     if (!run) return;
     clearInterval(run.timer);
     run.stream?.getTracks().forEach(t => t.stop()); // ปิดไฟแฟลชไปด้วย
+    run.wake?.release().catch(() => {});
     if (run.url) URL.revokeObjectURL(run.url);
     video.pause(); video.srcObject = null; video.removeAttribute("src");
     $("lens").style.transform = "";
     run = null;
   }
-  const home = () => { stop(); view("home"); };
-  function fail(msg, tip) { if (run && !run.file && !run.demo) report(run, tip); stop(); say("failMsg", msg); say("failTip", tip); view("fail"); }
+  const home = () => { stop(); compare = false; pending = null; view("home"); };
+  // กันจอดับระหว่างวัด เครื่องที่ไม่รองรับก็วัดได้ตามเดิม
+  async function awake(me) { try { me.wake = await navigator.wakeLock.request("screen"); if (run !== me) me.wake.release(); } catch { /* ไม่รองรับหรือแบตต่ำ */ } }
+  function fail(msg, tip) { if (run && !run.file && !run.demo) report(run, tip); if (compare && run?.key !== undefined) { pairs.push({ at: new Date(), act: "", bpm: null, ref: null }); drawPairs(); } stop(); say("failMsg", msg); say("failTip", tip); view("fail"); }
 
   // ---------- เลือกเลนส์และเปิดแฟลช ----------
   const CLOSED = "เปิดลิงก์นี้ใน Chrome หรือ Safari แล้วกดอนุญาตให้ใช้กล้อง ถ้ายังไม่ได้ ให้ถ่ายวิดีโอนิ้วแตะกล้องพร้อมเปิดแฟลช 25 วินาที แล้วเลือกวิดีโอจากหน้าแรก";
@@ -115,6 +120,7 @@
   async function start(deviceId) {
     stop();
     const me = run = { data: newData(), since: 0, lost: 0 };
+    awake(me);
     say("placeMsg", "กำลังเปิดกล้องและแฟลช");
     say("placeTip", "ถ้ามือถือถามเรื่องกล้อง ให้กดอนุญาต");
     $("force").hidden = $("swap").hidden = $("outside").hidden = true;
@@ -369,18 +375,21 @@
 
   // ---------- ผล ----------
   function finish(me, data, res) {
+    if (!me.file && !me.demo) navigator.vibrate?.(120);
     const demo = me.demo, beat = PPG.oneBeat(data, res);
     if (me.stream) { report(me, res.alt ? "วัดได้ด้วยสูตรสำรอง" : "วัดได้"); goodCam = camIds[camAt] || goodCam; }
     stop();
     say("bpm", String(Math.round(res.bpm)));
     say("clear", demo ? "ตัวอย่างจากสัญญาณจำลอง ไม่ใช่ชีพจรของคุณ" : `${res.alt ? "สัญญาณไม่ค่อยชัด แต่คำนวณได้ใกล้กัน 3 ครั้งติด" : "สัญญาณชัด"} ลองวัดซ้ำอีกครั้ง ถ้าได้ใกล้กันจึงค่อยเชื่อ`);
-    say("again", demo ? "วัดของจริง" : "วัดอีกครั้งเพื่อเทียบ");
+    say("again", demo ? "วัดของจริง" : compare ? "วัดคู่ถัดไป" : "วัดอีกครั้งเพื่อเทียบ");
     document.querySelector("fieldset").hidden = demo;
-    if (!demo) {
+    const cmp = compare && me.stream;
+    if (cmp) pending = { bpm: res.bpm, alt: !!res.alt, at: new Date() };
+    else if (!demo) {
       results.push({ bpm: res.bpm, act: document.querySelector("[name=act]:checked").value, at: new Date() });
       drawLog();
     }
-    view("done");
+    if (cmp) askRef(); else view("done");
     lastBeat = beat && { ...beat, bpm: res.bpm };
     drawBeat();
     $("panel").scrollIntoView({ block: "nearest" });
@@ -424,15 +433,56 @@
     if (results.length > 1) {
       const [a, b] = results.slice(-2), d = Math.round(b.bpm) - Math.round(a.bpm), li = document.createElement("li"), p = document.createElement("p");
       p.style.gridColumn = "1/-1";
-      p.textContent = Math.abs(d) <= TYPICAL_ERR ? "สองครั้งล่าสุดต่างกันน้อยกว่าที่เว็บนี้แยกได้ ถือว่าใกล้เคียงกัน" : `ครั้งล่าสุด${d > 0 ? "เร็วขึ้น" : "ช้าลง"} ${Math.abs(d)} ครั้ง/นาที`;
+      p.textContent = Math.abs(d) <= TYPICAL_ERR ? `สองครั้งล่าสุดใกล้กัน เฉลี่ย ${Math.round((a.bpm + b.bpm) / 2)} ครั้ง/นาที` : `ครั้งล่าสุด${d > 0 ? "เร็วขึ้น" : "ช้าลง"} ${Math.abs(d)} ครั้ง/นาที`;
       li.append(p); items.push(li);
     }
     $("rows").replaceChildren(...items);
   }
 
+  // ---------- เทียบกับเครื่องวัด ----------
+  let taps = [];
+  function askRef() { taps = []; $("ref").value = ""; say("refErr", ""); say("tap", "ไม่มีเครื่อง แตะตรงนี้ตามชีพจรที่ข้อมือ"); view("ref"); }
+  // นับจากช่วงเวลาระหว่างแตะครั้งแรกถึงครั้งสุดท้าย
+  $("tap").onclick = e => {
+    const now = e.timeStamp;
+    if (taps.length && now - taps.at(-1) > 3000) taps = [];
+    taps.push(now);
+    const sec = (now - taps[0]) / 1000;
+    if (sec < 15) return say("tap", `แตะตามไปเรื่อย ๆ อีก ${Math.ceil(15 - sec)} วินาที`);
+    $("ref").value = Math.round(60 * (taps.length - 1) / sec); $("ref").dataset.how = "tap";
+    say("tap", `แตะได้ ${taps.length} ครั้ง กดดูเฉลยได้เลย`); taps = [];
+  };
+  $("ref").oninput = () => { $("ref").dataset.how = "device"; };
+  $("refForm").onsubmit = e => {
+    e.preventDefault();
+    const v = +$("ref").value;
+    if (!Number.isInteger(v) || v < 25 || v > 240) { say("refErr", "ใส่ตัวเลข 25 ถึง 240"); $("ref").focus(); return; }
+    const p = { ...pending, ref: v, how: $("ref").dataset.how || "device", act: document.querySelector("[name=act]:checked").value }, d = Math.round(p.bpm) - v;
+    pairs.push(p); pending = null; drawPairs();
+    say("clear", d ? `กล้องได้${d > 0 ? "มากกว่า" : "น้อยกว่า"}${p.how === "tap" ? "ที่คุณนับ" : "เครื่องวัด"} ${Math.abs(d)} ครั้ง/นาที` : `ตรงกับ${p.how === "tap" ? "ที่คุณนับ" : "เครื่องวัด"}`);
+    view("done"); drawBeat();
+  };
+  $("skip").onclick = () => { pending = null; start(); };
+  function drawPairs() {
+    const ok = pairs.filter(p => p.ref), diff = ok.map(p => Math.round(p.bpm) - p.ref), failed = pairs.length - ok.length;
+    $("pairs").hidden = !pairs.length;
+    const row = (p, i) => { const tr = document.createElement("tr"), d = p.ref ? Math.round(p.bpm) - p.ref : null; for (const t of [i + 1, p.ref ? Math.round(p.bpm) : "วัดไม่ได้", p.ref ?? "–", d === null ? "–" : d > 0 ? `+${d}` : `${d}`.replace("-", "−")]) { const td = document.createElement("td"); td.textContent = t; tr.append(td); } return tr; };
+    $("pairRows").replaceChildren(...pairs.map(row));
+    const mean = diff.reduce((s, d) => s + Math.abs(d), 0) / (diff.length || 1);
+    say("pairSum", `${ok.length ? `${ok.length} คู่ ต่างกันเฉลี่ย ${mean.toFixed(1)} ครั้ง/นาที มากสุด ${Math.max(...diff.map(Math.abs))}` : "ยังไม่มีคู่ที่วัดได้"}${failed ? ` วัดไม่ได้ ${failed} ครั้ง` : ""}${ok.length < 10 ? " ลองให้ครบ 10 คู่ ทั้งตอนพักและหลังเดินขึ้นบันได" : ""}`);
+  }
+  const csv = () => "time,activity,camera_bpm,formula,reference_bpm,reference_type,difference\n" + pairs.map(p => {
+    const t = new Date(p.at - p.at.getTimezoneOffset() * 60000).toISOString().slice(0, 19).replace("T", " ");
+    return p.ref ? [t, p.act, p.bpm.toFixed(1), p.alt ? "backup" : "main", p.ref, p.how, (p.bpm - p.ref).toFixed(1)].join() : [t, "", "", "no_reading", "", "", ""].join();
+  }).join("\n") + "\n";
+  $("save").onclick = () => {
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + csv()], { type: "text/csv" })); a.download = "pulse-compare.csv"; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  };
+
   // ---------- วิดีโอจากเครื่อง ----------
   async function openFile(file) {
-    stop();
+    stop(); compare = false;
     const me = run = { file: true, data: newData(), url: URL.createObjectURL(file) };
     const segs = [me.data];
     video.src = me.url;
@@ -479,10 +529,14 @@
 
   $("start").onclick = $("again").onclick = $("retry").onclick = () => start();
   $("demo").onclick = demo;
+  $("cmp").onclick = () => view("cmp");
+  $("cmpGo").onclick = () => { compare = true; start(); };
   $("swap").onclick = () => start(camIds[(camAt + 1) % camIds.length]);
   $("force").onclick = () => { if (run) run.forced = true; };
   $("file").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if (f) openFile(f); };
   document.querySelectorAll(".stop").forEach(b => b.onclick = home);
-  document.querySelectorAll("[name=act]").forEach(r => r.onchange = () => { if (results.length) { results.at(-1).act = r.value; drawLog(); } });
+  document.querySelectorAll("[name=act]").forEach(r => r.onchange = () => { if (compare) { const p = pairs.at(-1); if (p?.ref) p.act = r.value; } else if (results.length) { results.at(-1).act = r.value; drawLog(); } });
   document.addEventListener("visibilitychange", () => { if (document.hidden && run && !run.demo) home(); });
-}
+  // ใช้ได้แม้ไม่มีเน็ต หลังเปิดครั้งแรก
+  if ("serviceWorker" in navigator && isSecureContext) navigator.serviceWorker.register("sw.js").catch(() => {});
+})();

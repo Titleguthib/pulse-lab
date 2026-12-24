@@ -14,6 +14,8 @@ class Browser:
     async def __aenter__(self):
         app = web.Application()
         app.router.add_get("/blank.html", lambda q: web.Response(text="<!doctype html><title>t</title>", content_type="text/html"))
+        for d in ("", "waves/", "hand/", "file/"):   # GitHub Pages ส่ง index.html เมื่อเปิดโฟลเดอร์
+            app.router.add_get("/" + d, lambda q, d=d: web.FileResponse(ROOT / "docs" / d / "index.html"))
         app.router.add_static("/", ROOT / "docs")
         self.runner = web.AppRunner(app, access_log=None)
         await self.runner.setup()

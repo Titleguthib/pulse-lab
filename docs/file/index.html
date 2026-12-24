@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>เปิดไฟล์จากนาฬิกา</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="เปิดไฟล์คลื่นหัวใจหรือชีพจรจากนาฬิกาของคุณเอง ซูมและวัดระยะได้ ไฟล์ไม่ออกจากเครื่อง">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../lab.css?v=4">
+<link rel="stylesheet" href="file.css?v=4">
+<link rel="icon" href="../icon.svg">
+</head>
+<body>
+<nav aria-label="ห้องทดลอง"><a href="../">วัดชีพจร</a><a href="../waves/">คลื่นจำลอง</a><a href="../hand/">มือหุ่นยนต์</a><a href="./" aria-current="page">เปิดไฟล์</a></nav>
+
+<main id="start" class="wrap">
+  <h1>เปิดไฟล์หัวใจจากนาฬิกาของคุณ</h1>
+  <label id="drop"><input id="pick" type="file" accept=".csv,.txt,.tsv,.tcx,.gpx,.xml,text/csv,text/plain">
+    <svg viewBox="0 0 600 120" aria-hidden="true"><path d="M0 74h110c14 0 16-14 26-14s12 14 26 14h22l8 12 16-78 18 104 10-38h30c18 0 20-24 38-24s20 24 38 24h72c14 0 16-14 26-14s12 14 26 14h22l8 12 16-78 18 104 10-38h60"/></svg>
+    <b>เลือกไฟล์</b><span>หรือลากมาวางตรงนี้ รองรับ CSV, TCX และ GPX</span></label>
+  <p id="error" role="alert"></p>
+  <p>ไฟล์เปิดในเครื่องของคุณเท่านั้น ไม่มีการส่งออกไปไหน</p>
+  <div class="row"><span>ยังไม่มีไฟล์</span><button id="sampleWave">ลองคลื่นหัวใจจำลอง</button><button id="sampleRate">ลองชีพจรตอนวิ่งจำลอง</button></div>
+</main>
+
+<main id="view" hidden>
+  <div class="wrap top"><div><h1 id="title"></h1><p id="info" class="note"></p></div><button id="other">เปิดไฟล์อื่น</button></div>
+  <div class="wrap row" id="setup" hidden>
+    <label id="colBox">คอลัมน์ <select id="col"></select></label>
+    <label id="fsBox">จำนวนค่าต่อวินาที <input id="fs" type="number" min="0.01" max="100000" step="any" inputmode="decimal"></label>
+  </div>
+  <canvas id="plot" tabindex="0" role="img"></canvas>
+  <canvas id="mini" aria-hidden="true"></canvas>
+  <div class="wrap tools">
+    <div class="row"><button id="out" aria-label="ซูมออก">−</button><button id="in" aria-label="ซูมเข้า">+</button><button id="all">ดูทั้งไฟล์</button><button id="ruler" aria-pressed="false">วัดระยะ</button></div>
+    <p id="measure" aria-live="polite"></p>
+  </div>
+  <dl id="stats" class="wrap" hidden><div><dt>ต่ำสุด</dt><dd id="min"></dd></div><div><dt>เฉลี่ย</dt><dd id="mean"></dd></div><div><dt>สูงสุด</dt><dd id="max"></dd></div><p class="note">ครั้งต่อนาที คิดจากช่วงที่เห็นบนจอ</p></dl>
+</main>
+
+<section id="help"><div class="wrap">
+  <div><h2>เอาไฟล์มาจากไหน</h2>
+  <p><b>Apple Watch</b> เปิดแอปสุขภาพใน iPhone แตะรูปโปรไฟล์ เลือกส่งออกข้อมูลสุขภาพทั้งหมด แตกไฟล์ zip แล้วเปิดไฟล์ในโฟลเดอร์ electrocardiograms</p>
+  <p><b>Garmin และนาฬิกาวิ่งอื่น</b> เปิดกิจกรรมในเว็บของยี่ห้อนั้น แล้วส่งออกเป็น TCX หรือ GPX</p>
+  <p>ชื่อเมนูอาจต่างไปตามรุ่น</p></div>
+  <div><h2>หน้านี้ไม่แปลผล</h2>
+  <p>ใช้ดูและวัดระยะเพื่อเรียนรู้เท่านั้น หน้านี้บอกไม่ได้ว่าคลื่นปกติหรือผิดปกติ ถ้าสงสัยให้ส่งไฟล์ให้แพทย์ดู</p>
+  <p>ถ้าเจ็บแน่นหน้าอก หายใจลำบาก หรือเป็นลม โทร <a href="tel:1669">1669</a> ทันที</p></div>
+</div></section>
+<script src="../bio.js?v=4"></script>
+<script src="read.js?v=4"></script>
+<script src="file.js?v=4"></script>
+</body>
+</html>

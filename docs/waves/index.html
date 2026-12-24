@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>คลื่นหัวใจจำลอง</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="เลื่อนปุ่มให้หัวใจเต้นเร็วขึ้นหรือเกร็งกล้ามเนื้อแรงขึ้น แล้วดูคลื่นไฟฟ้าเปลี่ยนตาม เป็นสัญญาณจำลองเพื่อการเรียนรู้">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../lab.css?v=4">
+<link rel="stylesheet" href="waves.css?v=4">
+<link rel="icon" href="../icon.svg">
+</head>
+<body data-mode="heart">
+<nav aria-label="ห้องทดลอง"><a href="../">วัดชีพจร</a><a href="./" aria-current="page">คลื่นจำลอง</a><a href="../hand/">มือหุ่นยนต์</a><a href="../file/">เปิดไฟล์</a></nav>
+
+<header class="wrap">
+  <h1 id="title">ลองเร่งหัวใจ แล้วดูคลื่นเปลี่ยน</h1>
+  <div class="row" role="group" aria-label="เลือกสัญญาณ">
+    <button id="toHeart" aria-pressed="true">หัวใจ</button>
+    <button id="toMuscle" aria-pressed="false">กล้ามเนื้อ</button>
+  </div>
+</header>
+
+<div id="stage">
+<section id="paper">
+  <canvas id="trace" role="img" aria-label="คลื่นไฟฟ้าหัวใจจำลองที่กำลังวิ่ง"></canvas>
+  <p id="scale" class="note"></p>
+</section>
+
+<main class="wrap">
+  <figure id="body">
+    <svg id="heart" viewBox="0 0 320 320" role="img" aria-label="ภาพหัวใจสี่ห้องบีบตัวตามจังหวะ">
+      <path d="M176 62C178 32 196 18 222 20" fill="none" stroke="#b3122b" stroke-width="30" stroke-linecap="round"/>
+      <path d="M96 78C92 48 92 34 94 18" fill="none" stroke="#5f79b8" stroke-width="28" stroke-linecap="round"/>
+      <path d="M140 70C142 44 128 34 118 26" fill="none" stroke="#7d93c9" stroke-width="22" stroke-linecap="round"/>
+      <path d="M160 296C96 262 38 206 40 138C42 86 88 62 126 74C142 60 184 56 212 72C262 66 292 108 284 160C274 224 214 270 160 296Z" fill="#7e1023"/>
+      <g id="atria">
+        <path d="M56 128C58 92 90 78 118 88C134 94 138 116 132 138C112 150 80 154 58 146Z"/>
+        <path d="M168 134C160 110 172 88 204 86C240 84 266 104 266 134C242 150 196 152 168 134Z"/>
+      </g>
+      <g id="ventricles">
+        <path d="M56 164C82 168 112 164 134 154C144 190 148 226 146 262C104 236 66 208 56 164Z"/>
+        <path d="M166 154C196 168 238 168 268 152C266 206 218 250 164 274C166 234 168 194 166 154Z"/>
+      </g>
+      <g class="cap"><text x="95" y="122">ห้องบนขวา</text><text x="217" y="124">ห้องบนซ้าย</text><text x="106" y="198">ห้องล่างขวา</text><text x="210" y="198">ห้องล่างซ้าย</text></g>
+    </svg>
+    <svg id="arm" viewBox="0 0 320 320" role="img" aria-label="ภาพแขนกำลังเกร็ง กล้ามเนื้อต้นแขนนูนขึ้นตามแรง">
+      <g fill="none" stroke="#f0b79c" stroke-linecap="round"><path d="M34 252H222" stroke-width="74"/><path id="skin" stroke="none" fill="#f0b79c"/>
+        <g id="fore"><path d="M224 250L236 118" stroke-width="58"/><path d="M236 78h2" stroke-width="82" stroke="#e7a689"/><path d="M212 62c16-8 32-8 46 0M210 82c16-7 32-7 46 0M212 101c14-6 28-6 40 0" stroke="#b97a5e" stroke-width="5"/></g></g>
+      <path id="biceps" fill="#b3122b"/>
+      <g id="pads"><path d="M104 214C102 176 88 152 58 138M150 212C148 162 118 126 64 116" fill="none" stroke="currentColor" stroke-width="4"/><circle cx="104" cy="216" r="10" fill="#24090f" stroke="#fff" stroke-width="3"/><circle cx="150" cy="214" r="10" fill="#24090f" stroke="#fff" stroke-width="3"/></g>
+      <text class="cap2" x="8" y="100">ขั้ววัดไฟฟ้า</text>
+    </svg>
+    <figcaption id="now" aria-live="off"></figcaption>
+  </figure>
+
+  <div id="controls">
+    <div class="for-heart">
+      <label class="slide" for="bpm">หัวใจเต้น <output id="bpmOut">70</output><input id="bpm" type="range" min="40" max="180" value="70"></label>
+      <div class="row">
+        <button id="breath" aria-pressed="false">หายใจลึก</button>
+        <button id="finger" aria-pressed="false">คลื่นที่ปลายนิ้ว</button>
+        <button id="sound" aria-pressed="false">เสียงติ๊ด</button>
+      </div>
+    </div>
+    <div class="for-muscle">
+      <label class="slide" for="force">ออกแรงเกร็ง <output id="forceOut">0%</output><input id="force" type="range" min="0" max="100" value="0"></label>
+      <button id="squeeze" class="main">กดค้างเพื่อเกร็ง</button>
+      <p id="units"></p><div id="dots" aria-hidden="true"></div>
+    </div>
+    <div class="row">
+      <button id="hum" aria-pressed="false">ไฟบ้านรบกวน</button>
+      <button id="move" aria-pressed="false">ขยับตัว</button>
+      <button id="pause" aria-pressed="false">หยุดภาพ</button>
+    </div>
+    <p id="tell" aria-live="polite"></p>
+  </div>
+</main>
+</div>
+
+<section id="quest"><div class="wrap">
+  <h2>ลองทำให้ได้</h2>
+  <ol id="tasks"></ol>
+</div></section>
+
+<section id="one" class="for-heart"><div class="wrap">
+  <h2>หนึ่งจังหวะมีอะไรบ้าง</h2>
+  <p>แตะแต่ละช่วงของคลื่นเพื่อดูว่าหัวใจทำอะไรอยู่</p>
+  <svg id="beat" role="img" aria-label="คลื่นหนึ่งจังหวะ แบ่งเป็น P, QRS, T และช่วงพัก"></svg>
+  <div class="row" id="parts"></div>
+  <p id="partText" aria-live="polite"></p>
+</div></section>
+
+<section id="how" class="for-muscle"><div class="wrap">
+  <h2>ทำไมเกร็งแรงขึ้นแล้วคลื่นใหญ่ขึ้น</h2>
+  <p>กล้ามเนื้อหนึ่งมัดแบ่งเป็นกลุ่มเส้นใยหลายกลุ่ม ออกแรงเบาใช้กลุ่มเล็กไม่กี่กลุ่ม ออกแรงมากขึ้นสมองเรียกกลุ่มใหญ่มาเพิ่ม และสั่งแต่ละกลุ่มให้ทำงานถี่ขึ้น ไฟฟ้าจากทุกกลุ่มซ้อนกันจนเป็นคลื่นยุ่ง ๆ ที่เห็น แขนเทียมบางแบบใช้ความแรงของคลื่นนี้สั่งให้มือกำหรือแบ</p>
+  <p style="margin-top:14px"><a class="btn main" href="../hand/" style="display:inline-block;text-decoration:none">ลองใช้คลื่นนี้คุมมือหุ่นยนต์</a></p>
+</div></section>
+
+<footer>
+  <h2>นี่คือสัญญาณจำลอง</h2>
+  <p>คลื่นในหน้านี้คำนวณขึ้นเพื่อให้เห็นหลักการ ไม่ใช่สัญญาณของคุณ และใช้ตรวจโรคหรืออ่านผลตรวจหัวใจไม่ได้</p>
+  <p class="note">แนวคิดแบบจำลอง: คลื่นหัวใจ <a href="https://doi.org/10.1109/TBME.2003.808805">McSharry et al. 2003</a> คลื่นกล้ามเนื้อ <a href="https://doi.org/10.1152/jn.1993.70.6.2470">Fuglevand et al. 1993</a> เราย่อและเลือกตัวเลขเองให้ดูง่าย</p>
+</footer>
+<script src="../bio.js?v=4"></script>
+<script src="waves.js?v=4"></script>
+</body>
+</html>

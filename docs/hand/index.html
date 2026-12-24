@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>คุมมือหุ่นยนต์ด้วยกล้ามเนื้อ</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="เกมสั้นสี่ด่าน ใช้สัญญาณกล้ามเนื้อจำลองสั่งมือหุ่นยนต์ให้หยิบ ถือ และรับของ">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../lab.css?v=4">
+<link rel="stylesheet" href="hand.css?v=4">
+<link rel="icon" href="../icon.svg">
+</head>
+<body>
+<nav aria-label="ห้องทดลอง"><a href="../">วัดชีพจร</a><a href="../waves/">คลื่นจำลอง</a><a href="./" aria-current="page">มือหุ่นยนต์</a><a href="../file/">เปิดไฟล์</a></nav>
+
+<header class="wrap">
+  <h1>เกร็งกล้ามเนื้อ สั่งมือหุ่นยนต์</h1>
+  <div id="levels" role="group" aria-label="เลือกด่าน"></div>
+</header>
+
+<main>
+  <section id="stage">
+    <p id="goal" aria-live="polite"></p>
+    <svg id="scene" viewBox="0 0 400 380" role="img" aria-label="มือหุ่นยนต์">
+      <g id="box"><path d="M296 300h84l-10 62h-64z"/><path class="rim" d="M288 296h100"/></g>
+      <g id="arm">
+        <g id="back"></g>
+        <g id="thing"></g>
+        <path class="wrist" d="M168 330h64v70h-64z"/><path class="ring" d="M160 344h80"/>
+        <path class="palm" d="M142 262q0-22 22-22h72q22 0 22 22v48q0 24-24 24h-68q-24 0-24-24z"/>
+        <circle class="bolt" cx="200" cy="290" r="15"/>
+        <g id="front"></g>
+      </g>
+      <g id="loose"></g>
+    </svg>
+    <div id="meter" hidden><span>แรงบีบ</span><div><i id="band"></i><b id="needle"></b></div></div>
+    <div id="bar" role="progressbar" aria-label="ความคืบหน้า" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+    <div id="result" hidden><h2 id="verdict"></h2><p id="lesson"></p><div class="row"><button id="again">เล่นอีกครั้ง</button><button id="next" class="main">ด่านต่อไป</button></div></div>
+  </section>
+
+  <section id="panel">
+    <canvas id="signal" role="img" aria-label="สัญญาณกล้ามเนื้อสองมัดและเส้นเริ่มทำงาน"></canvas>
+    <label class="slide" id="tune" hidden><span></span><output></output><input type="range"></label>
+    <div id="pads"><button id="close" class="main">กำ<small>ปุ่ม F</small></button><button id="open">แบ<small>ปุ่ม J</small></button></div>
+  </section>
+</main>
+
+<footer>
+  <h2>แขนเทียมจริงทำงานคล้ายกัน</h2>
+  <p>ขั้วไฟฟ้าบนผิวหนังรับสัญญาณตอนเกร็งกล้ามเนื้อ เครื่องคิดความแรงเฉลี่ยในช่วงสั้น ๆ แล้วสั่งมือเมื่อแรงเกินเส้นที่ตั้งไว้ ถ้าเฉลี่ยนานขึ้นมือจะนิ่งขึ้นแต่ช้าลง</p>
+  <p>เกมนี้ใช้สัญญาณจำลอง ไม่ได้วัดกล้ามเนื้อของคุณ</p>
+  <p class="note">ในงานวิจัยหนึ่งที่ให้ 13 คนคุมแขนจำลอง ช่วงเฉลี่ยที่เหมาะที่สุดของระบบนั้นอยู่ราว 150 ถึง 250 มิลลิวินาที (<a href="https://doi.org/10.1109/TNSRE.2010.2100828">Smith et al. 2011</a>) ระบบนั้นใช้วิธีจำรูปแบบสัญญาณ ซึ่งซับซ้อนกว่าเกมนี้</p>
+</footer>
+<script src="../bio.js?v=4"></script>
+<script src="game.js?v=4"></script>
+<script src="hand.js?v=4"></script>
+</body>
+</html>
